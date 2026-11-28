@@ -10,25 +10,17 @@ export class AuthController {
    */
   public static async register(req: Request, res: Response) {
     try {
-      // 🔴 BREAKPOINT 1: Inspect incoming request payload
-      debugger;
-      const { email, password, name, bio, originPlaces } = req.body;
+      const { email, password, name, bio, originPlaces, gender, birthYear } = req.body;
 
-      // 🔴 BREAKPOINT 2: Validate required fields
-      debugger;
       if (!email || !password || !name) {
         return res.status(400).json({ error: 'Email, password, and name are required.' });
       }
 
-      // 🔴 BREAKPOINT 3: Check for duplicate email in DB
-      debugger;
       const existingUser = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
       if (existingUser) {
         return res.status(409).json({ error: 'A user with this email already exists.' });
       }
 
-      // 🔴 BREAKPOINT 4: Hashing password & creating user record
-      debugger;
       const passwordHash = await bcrypt.hash(password, 10);
       const user = await prisma.user.create({
         data: {
@@ -40,8 +32,22 @@ export class AuthController {
         }
       });
 
-      // 🔴 BREAKPOINT 5: Signing JWT & sending response
-      debugger;
+      // Automatically create and link the user's own Member record
+      const parts = user.name.trim().split(/\s+/);
+      const firstName = parts[0] || user.name;
+      const lastName = parts.slice(1).join(' ') || '';
+      await prisma.member.create({
+        data: {
+          ownerUserId: user.id,
+          linkedUserId: user.id,
+          firstName,
+          lastName,
+          gender: gender ? gender.toLowerCase() : 'other',
+          birthYear: birthYear ? parseInt(birthYear, 10) : null,
+          bio: user.bio || null
+        }
+      });
+
       const token = jwt.sign(
         { userId: user.id, email: user.email },
         config.jwtSecret,
@@ -60,8 +66,6 @@ export class AuthController {
         }
       });
     } catch (error) {
-      // 🔴 BREAKPOINT 6: Catch block — inspect the actual error
-      debugger;
       console.error('Registration error:', error);
       return res.status(500).json({ error: 'Internal server error during registration.' });
     }
@@ -217,6 +221,25 @@ export class AuthController {
           spouseId: spouseId !== undefined ? spouseId : undefined
         }
       });
+
+      // Sync changes to the user's own Member record
+      const selfMember = await prisma.member.findFirst({
+        where: { ownerUserId: userId, linkedUserId: userId }
+      });
+      if (selfMember) {
+        const nameParts = updated.name.trim().split(/\s+/);
+        await prisma.member.update({
+          where: { id: selfMember.id },
+          data: {
+            firstName: nameParts[0] || selfMember.firstName,
+            lastName: nameParts.slice(1).join(' ') || '',
+            bio: bio !== undefined ? updated.bio : undefined,
+            fatherId: fatherId !== undefined ? (fatherId || null) : undefined,
+            motherId: motherId !== undefined ? (motherId || null) : undefined,
+            spouseId: spouseId !== undefined ? (spouseId || null) : undefined
+          }
+        });
+      }
 
       return res.json({
         id: updated.id,

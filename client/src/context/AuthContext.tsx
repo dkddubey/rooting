@@ -7,7 +7,7 @@ interface AuthContextType {
   token: string | null;
   loading: boolean;
   login: (email: string, pass: string) => Promise<void>;
-  register: (data: { email: string; password: string; name: string; bio?: string; originPlaces?: string[] }) => Promise<void>;
+  register: (data: { email: string; password: string; name: string; bio?: string; originPlaces?: string[]; gender?: string; birthYear?: number }) => Promise<void>;
   resetPassword: (email: string, newPass: string) => Promise<void>;
   updateProfile: (data: {
     name?: string;
@@ -71,7 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(res.user);
   };
 
-  const register = async (data: { email: string; password: string; name: string; bio?: string; originPlaces?: string[] }) => {
+  const register = async (data: { email: string; password: string; name: string; bio?: string; originPlaces?: string[]; gender?: string; birthYear?: number }) => {
     const res = await api.register(data);
     localStorage.setItem('rootsconnect_token', res.token);
     setToken(res.token);

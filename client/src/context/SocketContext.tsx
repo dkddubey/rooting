@@ -48,8 +48,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const notif: SocketNotification = {
         id: `notif-${Date.now()}-${Math.random()}`,
         type: 'match',
-        title: 'New Ancestor Match Found!',
-        message: `We found a potential ${data.score}% match for your ancestor ${data.yourAncestor.firstName} ${data.yourAncestor.lastName} with ${data.otherUser.name}.`,
+        title: 'New Member Match Found!',
+        message: `We found a potential ${data.score}% match for your member ${data.yourMember.firstName} ${data.yourMember.lastName} with ${data.otherUser.name}.`,
         timestamp: new Date(),
         data
       };

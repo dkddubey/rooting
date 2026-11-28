@@ -28,7 +28,7 @@ export const KinshipViewerModal: React.FC<KinshipViewerModalProps> = ({
             </div>
             <div>
               <h3 className="font-serif-heading font-bold text-lg text-white">
-                Kinship & Common Ancestor Hierarchy
+                Kinship & Common Member Hierarchy
               </h3>
               <p className="text-xs text-forest-200">
                 Shared heritage path between you and {otherUserName}
@@ -63,18 +63,18 @@ export const KinshipViewerModal: React.FC<KinshipViewerModalProps> = ({
             </div>
           </div>
 
-          {/* Lowest Common Ancestor (LCA) Highlight */}
-          {kinship.commonAncestorName && (
+          {/* Lowest Common Member (LCA) Highlight */}
+          {kinship.commonMemberName && (
             <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 text-center space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
-                Lowest Common Ancestor (LCA)
+                Lowest Common Member (LCA)
               </span>
               <h4 className="font-serif-heading font-bold text-slate-900 text-lg">
-                {kinship.commonAncestorName}
+                {kinship.commonMemberName}
               </h4>
-              {kinship.commonAncestorBirthYear && (
+              {kinship.commonMemberBirthYear && (
                 <p className="text-xs text-slate-600">
-                  Born c. {kinship.commonAncestorBirthYear}
+                  Born c. {kinship.commonMemberBirthYear}
                 </p>
               )}
             </div>

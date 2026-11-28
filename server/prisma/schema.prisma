@@ -21,106 +21,127 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  ancestors            Ancestor[]
-  connectionsRequested UserConnection[] @relation("Requester")
-  connectionsReceived  UserConnection[] @relation("Receiver")
-  matchesAsUser1       AncestorMatch[]  @relation("MatchUser1")
-  matchesAsUser2       AncestorMatch[]  @relation("MatchUser2")
+  ownedMembers         Member[]              @relation("MemberOwner")
+  linkedMembers        Member[]              @relation("MemberLinkedUser")
+  connectionsRequested Connection[]          @relation("Requester")
+  connectionsReceived  Connection[]          @relation("Receiver")
+  matchesAsUser1       MemberMatch[]         @relation("MatchUser1")
+  matchesAsUser2       MemberMatch[]         @relation("MatchUser2")
   relRequestsSent      RelationshipRequest[] @relation("RelRequester")
   relRequestsReceived  RelationshipRequest[] @relation("RelReceiver")
 }
 
-model Ancestor {
-  id         String   @id @default(uuid())
-  userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  firstName  String
-  lastName   String
-  maidenName String?
-  gender     String   @default("other") // male, female, other
-  birthYear  Int?
-  deathYear  Int?
-  birthPlace String?
-  deathPlace String?
-  bio        String?
-  photoUrl   String?
-  visibility String   @default("CONNECTIONS") // PUBLIC, CONNECTIONS, PRIVATE
+model Member {
+  id           String   @id @default(uuid())
+  ownerUserId  String
+  ownerUser    User     @relation("MemberOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  linkedUserId String?
+  linkedUser   User?    @relation("MemberLinkedUser", fields: [linkedUserId], references: [id], onDelete: SetNull)
 
-  fatherId   String?
-  father     Ancestor?  @relation("FatherChild", fields: [fatherId], references: [id], onDelete: SetNull)
-  childrenAsFather Ancestor[] @relation("FatherChild")
+  firstName    String
+  lastName     String
+  maidenName   String?
+  gender       String   @default("other") // male, female, other
+  birthYear    Int?
+  deathYear    Int?
+  birthPlace   String?
+  deathPlace   String?
+  bio          String?
+  photoUrl     String?
+  visibility   String   @default("CONNECTIONS") // PUBLIC, CONNECTIONS, PRIVATE
 
-  motherId   String?
-  mother     Ancestor?  @relation("MotherChild", fields: [motherId], references: [id], onDelete: SetNull)
-  childrenAsMother Ancestor[] @relation("MotherChild")
+  fatherId     String?
+  father       Member?  @relation("FatherChild", fields: [fatherId], references: [id], onDelete: SetNull)
+  childrenAsFather Member[] @relation("FatherChild")
 
-  spouseId   String?
-  spouse     Ancestor?  @relation("SpouseRelation", fields: [spouseId], references: [id], onDelete: SetNull)
-  spousesOf  Ancestor[] @relation("SpouseRelation")
+  motherId     String?
+  mother       Member?  @relation("MotherChild", fields: [motherId], references: [id], onDelete: SetNull)
+  childrenAsMother Member[] @relation("MotherChild")
 
-  matchesAs1 AncestorMatch[] @relation("Ancestor1Matches")
-  matchesAs2 AncestorMatch[] @relation("Ancestor2Matches")
+  spouseId     String?
+  spouse       Member?  @relation("SpouseRelation", fields: [spouseId], references: [id], onDelete: SetNull)
+  spousesOf    Member[] @relation("SpouseRelation")
 
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  relationshipsFrom MemberRelationship[] @relation("MemberRelFrom")
+  relationshipsTo   MemberRelationship[] @relation("MemberRelTo")
 
-  @@index([userId])
+  matchesAs1   MemberMatch[] @relation("Member1Matches")
+  matchesAs2   MemberMatch[] @relation("Member2Matches")
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([ownerUserId])
+  @@index([linkedUserId])
   @@index([lastName, firstName])
   @@index([birthYear])
 }
 
-model UserConnection {
+model MemberRelationship {
   id               String   @id @default(uuid())
-  requesterId      String
-  requester        User     @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
-  receiverId       String
-  receiver         User     @relation("Receiver", fields: [receiverId], references: [id], onDelete: Cascade)
-  status           String   @default("PENDING") // PENDING, ACCEPTED, REJECTED, BLOCKED
-  relationType     String   @default("RELATIVE") // RELATIVE, FRIEND
-  kinshipTitle     String?  // e.g. "Second Cousins via Arthur Vance"
-  commonAncestorId String?
-  notes            String?
+  ownerUserId      String
+  memberId         String
+  member           Member   @relation("MemberRelFrom", fields: [memberId], references: [id], onDelete: Cascade)
+  relatedMemberId  String
+  relatedMember    Member   @relation("MemberRelTo", fields: [relatedMemberId], references: [id], onDelete: Cascade)
+  relationshipType String   // FATHER, MOTHER, SON, DAUGHTER, BROTHER, SISTER, SPOUSE, GRANDFATHER, GRANDMOTHER, UNCLE, AUNT, COUSIN
   createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+
+  @@unique([memberId, relatedMemberId, relationshipType])
+  @@index([ownerUserId, memberId])
+}
+
+model Connection {
+  id             String   @id @default(uuid())
+  requesterId    String
+  requester      User     @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  receiverId     String
+  receiver       User     @relation("Receiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  status         String   @default("PENDING") // PENDING, ACCEPTED, REJECTED, BLOCKED
+  connectionType String   @default("FAMILY")  // FAMILY, FRIEND
+  kinshipTitle   String?  // e.g. "Second Cousins via Arthur Vance"
+  commonMemberId String?
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@unique([requesterId, receiverId])
   @@index([requesterId, receiverId, status])
 }
 
-model AncestorMatch {
+model MemberMatch {
   id           String   @id @default(uuid())
   user1Id      String
   user1        User     @relation("MatchUser1", fields: [user1Id], references: [id], onDelete: Cascade)
   user2Id      String
   user2        User     @relation("MatchUser2", fields: [user2Id], references: [id], onDelete: Cascade)
-  ancestor1Id  String
-  ancestor1    Ancestor @relation("Ancestor1Matches", fields: [ancestor1Id], references: [id], onDelete: Cascade)
-  ancestor2Id  String
-  ancestor2    Ancestor @relation("Ancestor2Matches", fields: [ancestor2Id], references: [id], onDelete: Cascade)
+  member1Id    String
+  member1      Member   @relation("Member1Matches", fields: [member1Id], references: [id], onDelete: Cascade)
+  member2Id    String
+  member2      Member   @relation("Member2Matches", fields: [member2Id], references: [id], onDelete: Cascade)
   matchScore   Float    // 0.00 to 100.00
   status       String   @default("PENDING") // PENDING, ACCEPTED, DISMISSED
   matchReasons String   @default("{}") // JSON string of metrics
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  @@unique([ancestor1Id, ancestor2Id])
+  @@unique([member1Id, member2Id])
   @@index([user1Id, user2Id, status])
   @@index([matchScore])
 }
 
 model RelationshipRequest {
-  id           String   @id @default(uuid())
-  requesterId  String
-  requester    User     @relation("RelRequester", fields: [requesterId], references: [id], onDelete: Cascade)
-  receiverId   String
-  receiver     User     @relation("RelReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
-  role         String   // SPOUSE, FATHER, MOTHER
-  targetNodeId String?
-  status       String   @default("PENDING") // PENDING, ACCEPTED, REJECTED
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id             String   @id @default(uuid())
+  requesterId    String
+  requester      User     @relation("RelRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  receiverId     String
+  receiver       User     @relation("RelReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  role           String   // SPOUSE, FATHER, MOTHER
+  targetMemberId String?
+  status         String   @default("PENDING") // PENDING, ACCEPTED, REJECTED
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([receiverId, status])
   @@index([requesterId, status])
 }
-

@@ -2,51 +2,51 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from './context/AuthContext.js';
 import { useSocket } from './context/SocketContext.js';
 import { api } from './services/api.js';
-import { Ancestor, AncestorMatchItem, UserConnectionItem, KinshipDetails, RelationshipRequestItem } from './types/index.js';
+import { Member, MemberMatchItem, UserConnectionItem, KinshipDetails, RelationshipRequestItem } from './types/index.js';
 import { Navbar } from './components/Navbar.js';
 import { HomePage } from './components/HomePage.js';
 import { ProfilePage } from './components/ProfilePage.js';
 import { LoginPage } from './components/LoginPage.js';
 import { FamilyTreeCanvas } from './components/FamilyTreeCanvas.js';
 import { ConnectionsView } from './components/ConnectionsView.js';
-import { AddAncestorModal } from './components/AddAncestorModal.js';
+import { AddMemberModal } from './components/AddMemberModal.js';
 import { MatchDetailsModal } from './components/MatchDetailsModal.js';
 import { KinshipViewerModal } from './components/KinshipViewerModal.js';
 
 type Tab = 'home' | 'tree' | 'connections' | 'profile';
 
 export default function App() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refreshUser } = useAuth();
   const { notifications } = useSocket();
 
   const [activeTab, setActiveTab] = useState<Tab>('home');
-  const [ancestors, setAncestors] = useState<Ancestor[]>([]);
-  const [matches, setMatches] = useState<AncestorMatchItem[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [matches, setMatches] = useState<MemberMatchItem[]>([]);
   const [connections, setConnections] = useState<UserConnectionItem[]>([]);
   const [relationshipRequests, setRelationshipRequests] = useState<RelationshipRequestItem[]>([]);
   const [allUsers, setAllUsers] = useState<Array<{ id: string; name: string; email: string; bio: string }>>([]);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [editingAncestor, setEditingAncestor] = useState<Ancestor | null>(null);
-  const [initialParent, setInitialParent] = useState<Ancestor | null>(null);
-  const [selectedMatch] = useState<AncestorMatchItem | null>(null);
+  const [editingMember, setEditingMember] = useState<Member | null>(null);
+  const [initialParent, setInitialParent] = useState<Member | null>(null);
+  const [selectedMatch] = useState<MemberMatchItem | null>(null);
   const [isMatchModalOpen, setIsMatchModalOpen] = useState(false);
   const [kinshipData, setKinshipData] = useState<KinshipDetails | null>(null);
   const [kinshipOtherUserName, setKinshipOtherUserName] = useState('');
   const [isKinshipModalOpen, setIsKinshipModalOpen] = useState(false);
-  const [highlightedAncestorId, setHighlightedAncestorId] = useState<string | null>(null);
+  const [highlightedMemberId, setHighlightedMemberId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!user) return;
     try {
-      const [ancs, mchs, conns, relReqs, usrs] = await Promise.all([
-        api.getMyAncestors().catch(() => []),
+      const [mems, mchs, conns, relReqs, usrs] = await Promise.all([
+        api.getMyMembers().catch(() => []),
         api.getMatches().catch(() => []),
         api.getConnections().catch(() => []),
         api.getRelationshipRequests().catch(() => []),
         api.getDemoUsers().catch(() => [])
       ]);
-      setAncestors(ancs);
+      setMembers(mems);
       setMatches(mchs);
       setConnections(conns);
       setRelationshipRequests(relReqs);
@@ -59,31 +59,31 @@ export default function App() {
   useEffect(() => { loadData(); }, [loadData]);
   useEffect(() => { if (notifications.length > 0) loadData(); }, [notifications.length, loadData]);
 
-  const handleSaveAncestor = async (data: Partial<Ancestor>) => {
-    if (editingAncestor) {
-      await api.updateAncestor(editingAncestor.id, data);
+  const handleSaveMember = async (data: Partial<Member>) => {
+    if (editingMember) {
+      await api.updateMember(editingMember.id, data);
     } else {
-      await api.createAncestor(data);
+      await api.createMember(data);
     }
     await loadData();
-    setEditingAncestor(null);
+    setEditingMember(null);
     setInitialParent(null);
   };
 
-  const handleDeleteAncestor = async (id: string) => {
+  const handleDeleteMember = async (id: string) => {
     if (!confirm('Remove this family member?')) return;
-    await api.deleteAncestor(id);
+    await api.deleteMember(id);
     await loadData();
   };
 
-  const handleEditAncestor = (ancestor: Ancestor) => {
-    setEditingAncestor(ancestor);
+  const handleEditMember = (member: Member) => {
+    setEditingMember(member);
     setInitialParent(null);
     setIsAddModalOpen(true);
   };
 
-  const handleAddRelative = (parent: Ancestor) => {
-    setEditingAncestor(null);
+  const handleAddRelative = (parent: Member) => {
+    setEditingMember(null);
     setInitialParent(parent);
     setIsAddModalOpen(true);
   };
@@ -99,28 +99,29 @@ export default function App() {
       setKinshipData(details);
       setKinshipOtherUserName(otherUserName);
       setIsKinshipModalOpen(true);
-      if (details.commonAncestorId) setHighlightedAncestorId(details.commonAncestorId);
+      if (details.commonMemberId) setHighlightedMemberId(details.commonMemberId);
     } catch {
       alert('Could not compute kinship path.');
     }
   };
 
-  const handleSendConnectionRequest = async (receiverId: string, relationType: 'RELATIVE' | 'FRIEND') => {
-    await api.sendConnectionRequest(receiverId, relationType);
+  const handleSendConnectionRequest = async (receiverId: string, connectionType: 'FAMILY' | 'FRIEND') => {
+    await api.sendConnectionRequest(receiverId, connectionType);
     await loadData();
   };
 
   const handleRespondRelationship = async (id: string, status: 'ACCEPTED' | 'REJECTED') => {
     await api.respondRelationshipRequest(id, status);
+    await refreshUser();
     await loadData();
   };
 
   const handleSendRelationshipRequest = async (
     receiverId: string,
     role: 'SPOUSE' | 'FATHER' | 'MOTHER',
-    targetNodeId?: string
+    targetMemberId?: string
   ) => {
-    await api.sendRelationshipRequest(receiverId, role, targetNodeId);
+    await api.sendRelationshipRequest(receiverId, role, targetMemberId);
     await loadData();
   };
 
@@ -131,7 +132,7 @@ export default function App() {
   };
 
   const openAddModal = () => {
-    setEditingAncestor(null);
+    setEditingMember(null);
     setInitialParent(null);
     setIsAddModalOpen(true);
   };
@@ -141,7 +142,6 @@ export default function App() {
     relationshipRequests.filter(r => r.status === 'PENDING' && !r.isRequester).length;
   const pendingMatchesCount = matches.filter(m => m.status === 'PENDING').length;
 
-  // Show full-screen loading spinner while checking auth
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
@@ -153,12 +153,10 @@ export default function App() {
     );
   }
 
-  // Not logged in -> show Login page
   if (!user) {
     return <LoginPage />;
   }
 
-  // Logged in -> show main app
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar
@@ -170,24 +168,25 @@ export default function App() {
       <div className="pb-10">
         {activeTab === 'home' && (
           <HomePage
-            ancestors={ancestors}
+            members={members}
             connections={connections}
-            onOpenAddAncestor={openAddModal}
-            onEditAncestor={handleEditAncestor}
-            onDeleteAncestor={handleDeleteAncestor}
+            onOpenAddMember={openAddModal}
+            onEditMember={handleEditMember}
+            onDeleteMember={handleDeleteMember}
             onDeleteConnection={handleDeleteConnection}
+            onDataUpdated={loadData}
           />
         )}
 
         {activeTab === 'tree' && (
           <div className="max-w-6xl mx-auto px-4 py-6">
             <FamilyTreeCanvas
-              ancestors={ancestors}
-              onEdit={handleEditAncestor}
-              onDelete={handleDeleteAncestor}
+              members={members}
+              onEdit={handleEditMember}
+              onDelete={handleDeleteMember}
               onAddRelative={handleAddRelative}
               onOpenAddModal={openAddModal}
-              highlightedAncestorId={highlightedAncestorId}
+              highlightedMemberId={highlightedMemberId}
             />
           </div>
         )}
@@ -210,7 +209,7 @@ export default function App() {
 
         {activeTab === 'profile' && (
           <ProfilePage
-            ancestors={ancestors}
+            members={members}
             connections={connections}
             relationshipRequests={relationshipRequests}
             onDataUpdated={loadData}
@@ -218,12 +217,12 @@ export default function App() {
         )}
       </div>
 
-      <AddAncestorModal
+      <AddMemberModal
         isOpen={isAddModalOpen}
-        onClose={() => { setIsAddModalOpen(false); setEditingAncestor(null); setInitialParent(null); }}
-        onSave={handleSaveAncestor}
-        existingAncestors={ancestors}
-        editingAncestor={editingAncestor}
+        onClose={() => { setIsAddModalOpen(false); setEditingMember(null); setInitialParent(null); }}
+        onSave={handleSaveMember}
+        existingMembers={members}
+        editingMember={editingMember}
         initialParent={initialParent}
         connections={connections}
         onSendRelationshipRequest={handleSendRelationshipRequest}

@@ -10,9 +10,11 @@ export interface User {
   spouseId?: string | null;
 }
 
-export interface Ancestor {
+export interface Member {
   id: string;
-  userId: string;
+  ownerUserId: string;
+  linkedUserId?: string | null;
+  linkedUser?: { id: string; name: string; email: string } | null;
   firstName: string;
   lastName: string;
   maidenName?: string | null;
@@ -48,12 +50,12 @@ export interface MatchMetrics {
   overallScore: number;
 }
 
-export interface AncestorMatchItem {
+export interface MemberMatchItem {
   id: string;
   score: number;
   status: 'PENDING' | 'ACCEPTED' | 'DISMISSED';
-  myAncestor: Ancestor;
-  matchedAncestor: Ancestor;
+  myMember: Member;
+  matchedMember: Member;
   otherUser: { id: string; name: string; email: string; bio?: string };
   metrics: MatchMetrics;
   createdAt: string;
@@ -62,9 +64,9 @@ export interface AncestorMatchItem {
 export interface UserConnectionItem {
   id: string;
   status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'BLOCKED';
-  relationType: 'RELATIVE' | 'FRIEND';
+  connectionType: 'FAMILY' | 'FRIEND';
   kinshipTitle?: string | null;
-  commonAncestorId?: string | null;
+  commonMemberId?: string | null;
   isRequester: boolean;
   otherUser: { id: string; name: string; email: string; bio?: string };
   createdAt: string;
@@ -77,9 +79,9 @@ export interface KinshipPathItem {
 }
 
 export interface KinshipDetails {
-  commonAncestorId: string | null;
-  commonAncestorName: string | null;
-  commonAncestorBirthYear: number | null;
+  commonMemberId: string | null;
+  commonMemberName: string | null;
+  commonMemberBirthYear: number | null;
   depthUser1: number;
   depthUser2: number;
   totalDistance: number;
@@ -93,11 +95,10 @@ export interface RelationshipRequestItem {
   requesterId: string;
   receiverId: string;
   role: 'SPOUSE' | 'FATHER' | 'MOTHER';
-  targetNodeId?: string | null;
+  targetMemberId?: string | null;
   status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
   isRequester: boolean;
   requester: { id: string; name: string; email: string };
   receiver: { id: string; name: string; email: string };
   createdAt: string;
 }
-

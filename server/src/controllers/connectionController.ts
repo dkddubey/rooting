@@ -13,7 +13,7 @@ export class ConnectionController {
       const userId = req.user?.userId;
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-      const connections = await prisma.userConnection.findMany({
+      const connections = await prisma.connection.findMany({
         where: {
           OR: [{ requesterId: userId }, { receiverId: userId }]
         },
@@ -30,9 +30,9 @@ export class ConnectionController {
         return {
           id: c.id,
           status: c.status,
-          relationType: c.relationType,
+          connectionType: c.connectionType,
           kinshipTitle: c.kinshipTitle,
-          commonAncestorId: c.commonAncestorId,
+          commonMemberId: c.commonMemberId,
           isRequester,
           otherUser,
           createdAt: c.createdAt
@@ -47,20 +47,22 @@ export class ConnectionController {
   }
 
   /**
-   * Send connection request
+   * Send connection request (FAMILY or FRIEND)
    */
   public static async sendRequest(req: AuthenticatedRequest, res: Response) {
     try {
       const requesterId = req.user?.userId;
-      const { receiverId, relationType, notes } = req.body;
+      const { receiverId, connectionType, relationType, notes } = req.body;
 
       if (!requesterId) return res.status(401).json({ error: 'Unauthorized' });
       if (!receiverId || requesterId === receiverId) {
         return res.status(400).json({ error: 'Valid receiverId is required and cannot be self.' });
       }
 
-      // Check existing connection
-      const existing = await prisma.userConnection.findFirst({
+      const rawType = (connectionType || relationType || 'FAMILY').toUpperCase();
+      const normalizedType = rawType === 'FRIEND' ? 'FRIEND' : 'FAMILY';
+
+      const existing = await prisma.connection.findFirst({
         where: {
           OR: [
             { requesterId, receiverId },
@@ -73,23 +75,22 @@ export class ConnectionController {
         return res.status(409).json({ error: 'Connection already exists between these users.' });
       }
 
-      // Pre-compute kinship if relationType is RELATIVE
       let kinshipTitle: string | null = null;
-      let commonAncestorId: string | null = null;
-      if (relationType === 'RELATIVE') {
+      let commonMemberId: string | null = null;
+      if (normalizedType === 'FAMILY') {
         const kinship = await KinshipService.computeKinshipBetweenUsers(requesterId, receiverId);
         kinshipTitle = kinship.kinshipRelationship;
-        commonAncestorId = kinship.commonAncestorId;
+        commonMemberId = kinship.commonMemberId;
       }
 
-      const connection = await prisma.userConnection.create({
+      const connection = await prisma.connection.create({
         data: {
           requesterId,
           receiverId,
-          relationType: relationType || 'RELATIVE',
+          connectionType: normalizedType,
           status: 'PENDING',
           kinshipTitle,
-          commonAncestorId,
+          commonMemberId,
           notes: notes || null
         },
         include: {
@@ -98,11 +99,10 @@ export class ConnectionController {
         }
       });
 
-      // Real-time socket notification to receiver
       socketService.emitToUser(receiverId, 'connection:requested', {
         connectionId: connection.id,
         requester: connection.requester,
-        relationType: connection.relationType,
+        connectionType: connection.connectionType,
         kinshipTitle
       });
 
@@ -120,14 +120,14 @@ export class ConnectionController {
     try {
       const userId = req.user?.userId;
       const { id } = req.params;
-      const { status } = req.body; // 'ACCEPTED' or 'REJECTED'
+      const { status } = req.body;
 
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
       if (!['ACCEPTED', 'REJECTED'].includes(status)) {
         return res.status(400).json({ error: 'Status must be ACCEPTED or REJECTED.' });
       }
 
-      const connection = await prisma.userConnection.findUnique({
+      const connection = await prisma.connection.findUnique({
         where: { id },
         include: { requester: true, receiver: true }
       });
@@ -137,20 +137,20 @@ export class ConnectionController {
       }
 
       let kinshipTitle = connection.kinshipTitle;
-      let commonAncestorId = connection.commonAncestorId;
+      let commonMemberId = connection.commonMemberId;
 
-      if (status === 'ACCEPTED' && connection.relationType === 'RELATIVE') {
+      if (status === 'ACCEPTED' && connection.connectionType === 'FAMILY') {
         const kinship = await KinshipService.computeKinshipBetweenUsers(connection.requesterId, connection.receiverId);
         kinshipTitle = kinship.kinshipRelationship;
-        commonAncestorId = kinship.commonAncestorId;
+        commonMemberId = kinship.commonMemberId;
       }
 
-      const updated = await prisma.userConnection.update({
+      const updated = await prisma.connection.update({
         where: { id },
         data: {
           status,
           kinshipTitle,
-          commonAncestorId
+          commonMemberId
         }
       });
 
@@ -179,7 +179,7 @@ export class ConnectionController {
 
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-      const connection = await prisma.userConnection.findUnique({ where: { id } });
+      const connection = await prisma.connection.findUnique({ where: { id } });
       if (!connection) {
         return res.status(404).json({ error: 'Connection not found' });
       }
@@ -187,7 +187,7 @@ export class ConnectionController {
         return res.status(403).json({ error: 'You are not authorized to remove this connection.' });
       }
 
-      await prisma.userConnection.delete({ where: { id } });
+      await prisma.connection.delete({ where: { id } });
       return res.json({ message: 'Connection removed successfully' });
     } catch (error) {
       console.error('Error deleting connection:', error);
@@ -214,22 +214,44 @@ export class ConnectionController {
   }
 
   /**
-   * Ensure an Ancestor node exists for a named person in a user's tree
+   * Ensure a Member exists in ownerUserId's tree for a person, optionally linking linkedUserId
+   * without overwriting ownerUserId.
    */
-  private static async ensureAncestorNode(ownerUserId: string, fullName: string, defaultGender = 'other') {
-    const parts = fullName.trim().split(/\s+/);
-    const firstName = parts[0] || 'Member';
-    const lastName = parts.slice(1).join(' ') || firstName;
+  private static async ensureMemberForUser(
+    ownerUserId: string,
+    personName: string,
+    linkedUserId: string | null,
+    defaultGender = 'other'
+  ) {
+    if (linkedUserId) {
+      const byLinked = await prisma.member.findFirst({
+        where: { ownerUserId, linkedUserId }
+      });
+      if (byLinked) return byLinked;
+    }
 
-    const existing = await prisma.ancestor.findMany({ where: { userId: ownerUserId } });
-    const match = existing.find(
-      a => `${a.firstName} ${a.lastName}`.trim().toLowerCase() === fullName.trim().toLowerCase()
+    const existing = await prisma.member.findMany({ where: { ownerUserId } });
+    const byName = existing.find(
+      m => `${m.firstName} ${m.lastName}`.trim().toLowerCase() === personName.trim().toLowerCase()
     );
-    if (match) return match;
+    if (byName) {
+      if (linkedUserId && !byName.linkedUserId) {
+        return prisma.member.update({
+          where: { id: byName.id },
+          data: { linkedUserId }
+        });
+      }
+      return byName;
+    }
 
-    return prisma.ancestor.create({
+    const parts = personName.trim().split(/\s+/);
+    const firstName = parts[0] || 'Member';
+    const lastName = parts.slice(1).join(' ') || '';
+
+    return prisma.member.create({
       data: {
-        userId: ownerUserId,
+        ownerUserId,
+        linkedUserId,
         firstName,
         lastName,
         gender: defaultGender
@@ -274,7 +296,8 @@ export class ConnectionController {
   public static async sendRelationshipRequest(req: AuthenticatedRequest, res: Response) {
     try {
       const requesterId = req.user?.userId;
-      const { receiverId, role, targetNodeId } = req.body;
+      const { receiverId, role, targetMemberId, targetNodeId } = req.body;
+      const resolvedTargetId = targetMemberId || targetNodeId || null;
 
       if (!requesterId) return res.status(401).json({ error: 'Unauthorized' });
       if (!receiverId || requesterId === receiverId) {
@@ -284,8 +307,7 @@ export class ConnectionController {
         return res.status(400).json({ error: 'Role must be SPOUSE, FATHER, or MOTHER.' });
       }
 
-      // Ensure they are connected
-      const connection = await prisma.userConnection.findFirst({
+      const connection = await prisma.connection.findFirst({
         where: {
           status: 'ACCEPTED',
           OR: [
@@ -298,13 +320,12 @@ export class ConnectionController {
         return res.status(403).json({ error: 'You must be connected with this user first.' });
       }
 
-      // Avoid duplicate pending request
       const existing = await prisma.relationshipRequest.findFirst({
         where: {
           requesterId,
           receiverId,
           role,
-          targetNodeId: targetNodeId || null,
+          targetMemberId: resolvedTargetId,
           status: 'PENDING'
         }
       });
@@ -317,7 +338,7 @@ export class ConnectionController {
           requesterId,
           receiverId,
           role,
-          targetNodeId: targetNodeId || null,
+          targetMemberId: resolvedTargetId,
           status: 'PENDING'
         },
         include: {
@@ -370,47 +391,71 @@ export class ConnectionController {
       if (status === 'ACCEPTED') {
         const roleGender = relReq.role === 'FATHER' ? 'male' : relReq.role === 'MOTHER' ? 'female' : 'other';
 
-        const receiverNodeInReqTree = await ConnectionController.ensureAncestorNode(
+        // Existing or new Member in requester's tree, owned by requester, linkedUserId = receiver
+        const receiverMemberInReqTree = await ConnectionController.ensureMemberForUser(
           relReq.requesterId,
           relReq.receiver.name,
+          relReq.receiver.id,
           roleGender
         );
 
         // 1. Link in requester's tree
-        if (relReq.targetNodeId) {
-          const targetNode = await prisma.ancestor.findUnique({ where: { id: relReq.targetNodeId } });
-          if (targetNode) {
-            if (relReq.role === 'SPOUSE') {
-              await prisma.ancestor.update({ where: { id: targetNode.id }, data: { spouseId: receiverNodeInReqTree.id } });
-              await prisma.ancestor.update({ where: { id: receiverNodeInReqTree.id }, data: { spouseId: targetNode.id } });
-            } else if (relReq.role === 'FATHER') {
-              await prisma.ancestor.update({ where: { id: targetNode.id }, data: { fatherId: receiverNodeInReqTree.id } });
-            } else if (relReq.role === 'MOTHER') {
-              await prisma.ancestor.update({ where: { id: targetNode.id }, data: { motherId: receiverNodeInReqTree.id } });
-            }
+        const requesterSelfMember = await ConnectionController.ensureMemberForUser(
+          relReq.requesterId,
+          relReq.requester.name,
+          relReq.requester.id
+        );
+
+        const targetMember = relReq.targetMemberId
+          ? await prisma.member.findUnique({ where: { id: relReq.targetMemberId } })
+          : requesterSelfMember;
+
+        if (targetMember) {
+          if (relReq.role === 'SPOUSE') {
+            await prisma.member.update({ where: { id: targetMember.id }, data: { spouseId: receiverMemberInReqTree.id } });
+            await prisma.member.update({ where: { id: receiverMemberInReqTree.id }, data: { spouseId: targetMember.id } });
+          } else if (relReq.role === 'FATHER') {
+            await prisma.member.update({ where: { id: targetMember.id }, data: { fatherId: receiverMemberInReqTree.id } });
+          } else if (relReq.role === 'MOTHER') {
+            await prisma.member.update({ where: { id: targetMember.id }, data: { motherId: receiverMemberInReqTree.id } });
           }
-        } else {
-          // Link directly on requester's User profile (without creating a self-ancestor node)
+        }
+
+        if (!relReq.targetMemberId) {
           await prisma.user.update({
             where: { id: relReq.requesterId },
             data:
               relReq.role === 'SPOUSE'
-                ? { spouseId: receiverNodeInReqTree.id }
+                ? { spouseId: receiverMemberInReqTree.id }
                 : relReq.role === 'FATHER'
-                ? { fatherId: receiverNodeInReqTree.id }
-                : { motherId: receiverNodeInReqTree.id }
+                ? { fatherId: receiverMemberInReqTree.id }
+                : { motherId: receiverMemberInReqTree.id }
           });
 
-          // 2. Reciprocally add requester to receiver's tree
-          const requesterNodeInRecTree = await ConnectionController.ensureAncestorNode(
+          // 2. Reciprocally link in receiver's tree
+          const receiverSelfMember = await ConnectionController.ensureMemberForUser(
             relReq.receiverId,
-            relReq.requester.name
+            relReq.receiver.name,
+            relReq.receiver.id,
+            roleGender
           );
+          const requesterMemberInRecTree = await ConnectionController.ensureMemberForUser(
+            relReq.receiverId,
+            relReq.requester.name,
+            relReq.requester.id
+          );
+
           if (relReq.role === 'SPOUSE') {
+            await prisma.member.update({ where: { id: receiverSelfMember.id }, data: { spouseId: requesterMemberInRecTree.id } });
+            await prisma.member.update({ where: { id: requesterMemberInRecTree.id }, data: { spouseId: receiverSelfMember.id } });
             await prisma.user.update({
               where: { id: relReq.receiverId },
-              data: { spouseId: requesterNodeInRecTree.id }
+              data: { spouseId: requesterMemberInRecTree.id }
             });
+          } else if (relReq.role === 'FATHER') {
+            await prisma.member.update({ where: { id: requesterMemberInRecTree.id }, data: { fatherId: receiverSelfMember.id } });
+          } else if (relReq.role === 'MOTHER') {
+            await prisma.member.update({ where: { id: requesterMemberInRecTree.id }, data: { motherId: receiverSelfMember.id } });
           }
         }
 
@@ -428,4 +473,3 @@ export class ConnectionController {
     }
   }
 }
-

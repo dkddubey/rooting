@@ -6,9 +6,9 @@ const router = Router();
 
 export async function runDatabaseSeed() {
   // Clear existing
-  await prisma.ancestorMatch.deleteMany({});
-  await prisma.userConnection.deleteMany({});
-  await prisma.ancestor.deleteMany({});
+  await prisma.memberMatch.deleteMany({});
+  await prisma.connection.deleteMany({});
+  await prisma.member.deleteMany({});
   await prisma.user.deleteMany({});
 
   const passwordHash = await bcrypt.hash('password123', 10);
@@ -48,10 +48,10 @@ export async function runDatabaseSeed() {
   });
 
   // 2. Ancestors for Eleanor Vance
-  const eArthur = await prisma.ancestor.create({
+  const eArthur = await prisma.member.create({
     data: {
       id: 'anc-e-arthur',
-      userId: eleanor.id,
+      ownerUserId: eleanor.id,
       firstName: 'Arthur',
       lastName: 'Vance',
       gender: 'male',
@@ -63,10 +63,10 @@ export async function runDatabaseSeed() {
     }
   });
 
-  const eMary = await prisma.ancestor.create({
+  const eMary = await prisma.member.create({
     data: {
       id: 'anc-e-mary',
-      userId: eleanor.id,
+      ownerUserId: eleanor.id,
       firstName: 'Mary',
       lastName: 'Vance',
       maidenName: "O'Connor",
@@ -78,10 +78,10 @@ export async function runDatabaseSeed() {
     }
   });
 
-  const eThomas = await prisma.ancestor.create({
+  const eThomas = await prisma.member.create({
     data: {
       id: 'anc-e-thomas',
-      userId: eleanor.id,
+      ownerUserId: eleanor.id,
       firstName: 'Thomas',
       lastName: 'Vance',
       gender: 'male',
@@ -94,10 +94,10 @@ export async function runDatabaseSeed() {
     }
   });
 
-  const eHelen = await prisma.ancestor.create({
+  const eHelen = await prisma.member.create({
     data: {
       id: 'anc-e-helen',
-      userId: eleanor.id,
+      ownerUserId: eleanor.id,
       firstName: 'Helen',
       lastName: 'Vance',
       gender: 'female',
@@ -108,10 +108,10 @@ export async function runDatabaseSeed() {
     }
   });
 
-  const eRobert = await prisma.ancestor.create({
+  const eRobert = await prisma.member.create({
     data: {
       id: 'anc-e-robert',
-      userId: eleanor.id,
+      ownerUserId: eleanor.id,
       firstName: 'Robert',
       lastName: 'Vance',
       gender: 'male',
@@ -122,10 +122,10 @@ export async function runDatabaseSeed() {
     }
   });
 
-  const eSarah = await prisma.ancestor.create({
+  const eSarah = await prisma.member.create({
     data: {
       id: 'anc-e-sarah',
-      userId: eleanor.id,
+      ownerUserId: eleanor.id,
       firstName: 'Sarah',
       lastName: 'Vance',
       gender: 'female',
@@ -134,10 +134,10 @@ export async function runDatabaseSeed() {
     }
   });
 
-  const eSelf = await prisma.ancestor.create({
+  const eSelf = await prisma.member.create({
     data: {
       id: 'anc-e-eleanor',
-      userId: eleanor.id,
+      ownerUserId: eleanor.id,
       firstName: 'Eleanor',
       lastName: 'Vance',
       gender: 'female',
@@ -151,10 +151,10 @@ export async function runDatabaseSeed() {
 
   // 3. Ancestors for Marcus Vance
   // Slight spelling and date variation for fuzzy matching test!
-  const mArthur = await prisma.ancestor.create({
+  const mArthur = await prisma.member.create({
     data: {
       id: 'anc-m-arthur',
-      userId: marcus.id,
+      ownerUserId: marcus.id,
       firstName: 'Arthur',
       lastName: 'Vance',
       gender: 'male',
@@ -166,10 +166,10 @@ export async function runDatabaseSeed() {
     }
   });
 
-  const mMary = await prisma.ancestor.create({
+  const mMary = await prisma.member.create({
     data: {
       id: 'anc-m-mary',
-      userId: marcus.id,
+      ownerUserId: marcus.id,
       firstName: 'Mary',
       lastName: 'Vance',
       maidenName: "O'Connor",
@@ -181,10 +181,10 @@ export async function runDatabaseSeed() {
     }
   });
 
-  const mEdward = await prisma.ancestor.create({
+  const mEdward = await prisma.member.create({
     data: {
       id: 'anc-m-edward',
-      userId: marcus.id,
+      ownerUserId: marcus.id,
       firstName: 'Edward',
       lastName: 'Vance',
       gender: 'male',
@@ -197,10 +197,10 @@ export async function runDatabaseSeed() {
     }
   });
 
-  const mWilliam = await prisma.ancestor.create({
+  const mWilliam = await prisma.member.create({
     data: {
       id: 'anc-m-william',
-      userId: marcus.id,
+      ownerUserId: marcus.id,
       firstName: 'William',
       lastName: 'Vance',
       gender: 'male',
@@ -210,10 +210,10 @@ export async function runDatabaseSeed() {
     }
   });
 
-  const mSelf = await prisma.ancestor.create({
+  const mSelf = await prisma.member.create({
     data: {
       id: 'anc-m-marcus',
-      userId: marcus.id,
+      ownerUserId: marcus.id,
       firstName: 'Marcus',
       lastName: 'Vance',
       gender: 'male',
@@ -225,13 +225,13 @@ export async function runDatabaseSeed() {
   });
 
   // 4. Pre-create seed smart match
-  const seedMatch = await prisma.ancestorMatch.create({
+  const seedMatch = await prisma.memberMatch.create({
     data: {
       id: 'match-arthur-vance',
       user1Id: eleanor.id,
       user2Id: marcus.id,
-      ancestor1Id: eArthur.id,
-      ancestor2Id: mArthur.id,
+      member1Id: eArthur.id,
+      member2Id: mArthur.id,
       matchScore: 94.5,
       status: 'PENDING',
       matchReasons: JSON.stringify({

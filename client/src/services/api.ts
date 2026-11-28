@@ -1,4 +1,4 @@
-import { User, Ancestor, AncestorMatchItem, UserConnectionItem, KinshipDetails, RelationshipRequestItem } from '../types/index.js';
+import { User, Member, MemberMatchItem, UserConnectionItem, KinshipDetails, RelationshipRequestItem } from '../types/index.js';
 
 const API_BASE = '/api';
 
@@ -48,7 +48,7 @@ export const api = {
     return parseResponse(res, 'Login failed');
   },
 
-  async register(data: { email: string; password: string; name: string; bio?: string; originPlaces?: string[] }) {
+  async register(data: { email: string; password: string; name: string; bio?: string; originPlaces?: string[]; gender?: string; birthYear?: number }) {
     const res = await fetch(`${API_BASE}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -99,7 +99,7 @@ export const api = {
 
   async getDemoUsers(): Promise<Array<{ id: string; name: string; email: string; bio: string; originPlaces?: string[] }>> {
     const res = await fetch(`${API_BASE}/auth/demo-users`);
-    return parseResponse(res, 'Failed to retrieve demo users');
+    return parseResponse(res, 'Failed to retrieve users');
   },
 
   async switchDemo(email: string) {
@@ -108,51 +108,60 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email })
     });
-    return parseResponse(res, 'Failed to switch demo user');
+    return parseResponse(res, 'Failed to switch user');
   },
 
-  // Ancestors & Trees
-  async getMyAncestors(): Promise<Ancestor[]> {
-    const res = await fetch(`${API_BASE}/ancestors`, { headers: getHeaders() });
-    return parseResponse<Ancestor[]>(res, 'Failed to load ancestors');
+  // Members & Family Trees
+  async getMyMembers(): Promise<Member[]> {
+    const res = await fetch(`${API_BASE}/members`, { headers: getHeaders() });
+    return parseResponse<Member[]>(res, 'Failed to load family members');
   },
 
-  async getTreeGraph(userId?: string): Promise<{ nodes: Array<{ id: string; data: Ancestor }>; edges: any[] }> {
-    const url = userId ? `${API_BASE}/ancestors/tree?userId=${userId}` : `${API_BASE}/ancestors/tree`;
+  async getTreeGraph(userId?: string): Promise<{ nodes: Array<{ id: string; data: Member }>; edges: any[] }> {
+    const url = userId ? `${API_BASE}/members/tree?userId=${userId}` : `${API_BASE}/members/tree`;
     const res = await fetch(url, { headers: getHeaders() });
-    return parseResponse(res, 'Failed to load tree graph');
+    return parseResponse(res, 'Failed to load family tree');
   },
 
-  async createAncestor(data: Partial<Ancestor>): Promise<Ancestor> {
-    const res = await fetch(`${API_BASE}/ancestors`, {
+  async createMember(data: Partial<Member>): Promise<Member> {
+    const res = await fetch(`${API_BASE}/members`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify(data)
     });
-    return parseResponse<Ancestor>(res, 'Failed to create ancestor');
+    return parseResponse<Member>(res, 'Failed to create member');
   },
 
-  async updateAncestor(id: string, data: Partial<Ancestor>): Promise<Ancestor> {
-    const res = await fetch(`${API_BASE}/ancestors/${id}`, {
+  async updateMember(id: string, data: Partial<Member>): Promise<Member> {
+    const res = await fetch(`${API_BASE}/members/${id}`, {
       method: 'PUT',
       headers: getHeaders(),
       body: JSON.stringify(data)
     });
-    return parseResponse<Ancestor>(res, 'Failed to update ancestor');
+    return parseResponse<Member>(res, 'Failed to update member');
   },
 
-  async deleteAncestor(id: string) {
-    const res = await fetch(`${API_BASE}/ancestors/${id}`, {
+  async linkMemberUser(memberId: string, payload: { email?: string; userId?: string }): Promise<Member> {
+    const res = await fetch(`${API_BASE}/members/${memberId}/link-user`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload)
+    });
+    return parseResponse<Member>(res, 'Failed to link user to member');
+  },
+
+  async deleteMember(id: string) {
+    const res = await fetch(`${API_BASE}/members/${id}`, {
       method: 'DELETE',
       headers: getHeaders()
     });
-    return parseResponse(res, 'Failed to delete ancestor');
+    return parseResponse(res, 'Failed to delete member');
   },
 
   // Matches
-  async getMatches(): Promise<AncestorMatchItem[]> {
+  async getMatches(): Promise<MemberMatchItem[]> {
     const res = await fetch(`${API_BASE}/matches`, { headers: getHeaders() });
-    return parseResponse<AncestorMatchItem[]>(res, 'Failed to load matches');
+    return parseResponse<MemberMatchItem[]>(res, 'Failed to load matches');
   },
 
   async acceptMatch(id: string) {
@@ -185,11 +194,11 @@ export const api = {
     return parseResponse<UserConnectionItem[]>(res, 'Failed to load connections');
   },
 
-  async sendConnectionRequest(receiverId: string, relationType: 'RELATIVE' | 'FRIEND' = 'RELATIVE', notes?: string) {
+  async sendConnectionRequest(receiverId: string, connectionType: 'FAMILY' | 'FRIEND' = 'FAMILY', notes?: string) {
     const res = await fetch(`${API_BASE}/connections/request`, {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({ receiverId, relationType, notes })
+      body: JSON.stringify({ receiverId, connectionType, notes })
     });
     return parseResponse(res, 'Failed to send connection request');
   },
@@ -223,11 +232,11 @@ export const api = {
     return parseResponse<RelationshipRequestItem[]>(res, 'Failed to load relationship requests');
   },
 
-  async sendRelationshipRequest(receiverId: string, role: 'SPOUSE' | 'FATHER' | 'MOTHER', targetNodeId?: string) {
+  async sendRelationshipRequest(receiverId: string, role: 'SPOUSE' | 'FATHER' | 'MOTHER', targetMemberId?: string) {
     const res = await fetch(`${API_BASE}/connections/relationships`, {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({ receiverId, role, targetNodeId })
+      body: JSON.stringify({ receiverId, role, targetMemberId })
     });
     return parseResponse(res, 'Failed to send relationship request');
   },

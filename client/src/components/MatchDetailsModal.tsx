@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { AncestorMatchItem } from '../types/index.js';
+import { MemberMatchItem } from '../types/index.js';
 import { X, Sparkles, Check, UserCheck, ShieldCheck, MapPin, Calendar, GitCompare } from 'lucide-react';
 
 interface MatchDetailsModalProps {
-  match: AncestorMatchItem | null;
+  match: MemberMatchItem | null;
   isOpen: boolean;
   onClose: () => void;
   onAccept: (matchId: string) => Promise<void>;
@@ -21,7 +21,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
 
   if (!isOpen || !match) return null;
 
-  const { myAncestor, matchedAncestor, otherUser, score, metrics } = match;
+  const { myMember, matchedMember, otherUser, score, metrics } = match;
 
   const handleAccept = async () => {
     setProcessing(true);
@@ -54,7 +54,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
             </div>
             <div>
               <h3 className="font-serif-heading font-bold text-lg text-white">
-                Ancestor Match Detected
+                Member Match Detected
               </h3>
               <p className="text-xs text-forest-200">
                 Fuzzy string & phonetic algorithms found a {score}% heritage correlation
@@ -74,9 +74,9 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
           {/* Main Proposal Callout */}
           <div className="p-4 rounded-xl bg-parchment-100 border border-parchment-200 text-center">
             <p className="text-sm text-slate-800">
-              We found a <strong className="text-forest-800 font-bold">{score}% match</strong> for your ancestor{' '}
+              We found a <strong className="text-forest-800 font-bold">{score}% match</strong> for your member{' '}
               <strong className="underline decoration-forest-400 font-bold">
-                {myAncestor.firstName} {myAncestor.lastName}
+                {myMember.firstName} {myMember.lastName}
               </strong>.
             </p>
             <p className="text-xs text-slate-600 mt-1">
@@ -86,7 +86,7 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
 
           {/* Side-by-Side Comparison */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Left: Your Ancestor */}
+            {/* Left: Your Member */}
             <div className="p-4 rounded-xl border border-forest-200 bg-forest-50/50 space-y-3">
               <div className="flex items-center justify-between border-b border-forest-100 pb-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-forest-700 bg-forest-100 px-2 py-0.5 rounded">
@@ -97,10 +97,10 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
 
               <div>
                 <h4 className="font-bold text-slate-900 text-base">
-                  {myAncestor.firstName} {myAncestor.lastName}
+                  {myMember.firstName} {myMember.lastName}
                 </h4>
-                {myAncestor.maidenName && (
-                  <p className="text-xs text-slate-500 italic">née {myAncestor.maidenName}</p>
+                {myMember.maidenName && (
+                  <p className="text-xs text-slate-500 italic">née {myMember.maidenName}</p>
                 )}
               </div>
 
@@ -108,26 +108,26 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                 <div className="flex items-center space-x-2">
                   <Calendar className="w-3.5 h-3.5 text-forest-600 shrink-0" />
                   <span>
-                    Born {myAncestor.birthYear || 'Unknown'}
-                    {myAncestor.deathYear ? ` – Died ${myAncestor.deathYear}` : ''}
+                    Born {myMember.birthYear || 'Unknown'}
+                    {myMember.deathYear ? ` – Died ${myMember.deathYear}` : ''}
                   </span>
                 </div>
-                {myAncestor.birthPlace && (
+                {myMember.birthPlace && (
                   <div className="flex items-center space-x-2">
                     <MapPin className="w-3.5 h-3.5 text-forest-600 shrink-0" />
-                    <span>{myAncestor.birthPlace}</span>
+                    <span>{myMember.birthPlace}</span>
                   </div>
                 )}
               </div>
 
-              {myAncestor.bio && (
+              {myMember.bio && (
                 <p className="text-[11px] text-slate-500 italic pt-2 border-t border-forest-100">
-                  "{myAncestor.bio}"
+                  "{myMember.bio}"
                 </p>
               )}
             </div>
 
-            {/* Right: Matched Ancestor */}
+            {/* Right: Matched Member */}
             <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-3">
               <div className="flex items-center justify-between border-b border-amber-100 pb-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
@@ -140,10 +140,10 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
 
               <div>
                 <h4 className="font-bold text-slate-900 text-base">
-                  {matchedAncestor.firstName} {matchedAncestor.lastName}
+                  {matchedMember.firstName} {matchedMember.lastName}
                 </h4>
-                {matchedAncestor.maidenName && (
-                  <p className="text-xs text-slate-500 italic">née {matchedAncestor.maidenName}</p>
+                {matchedMember.maidenName && (
+                  <p className="text-xs text-slate-500 italic">née {matchedMember.maidenName}</p>
                 )}
               </div>
 
@@ -151,21 +151,21 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                 <div className="flex items-center space-x-2">
                   <Calendar className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   <span>
-                    Born {matchedAncestor.birthYear || 'Unknown'}
-                    {matchedAncestor.deathYear ? ` – Died ${matchedAncestor.deathYear}` : ''}
+                    Born {matchedMember.birthYear || 'Unknown'}
+                    {matchedMember.deathYear ? ` – Died ${matchedMember.deathYear}` : ''}
                   </span>
                 </div>
-                {matchedAncestor.birthPlace && (
+                {matchedMember.birthPlace && (
                   <div className="flex items-center space-x-2">
                     <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span>{matchedAncestor.birthPlace}</span>
+                    <span>{matchedMember.birthPlace}</span>
                   </div>
                 )}
               </div>
 
-              {matchedAncestor.bio && (
+              {matchedMember.bio && (
                 <p className="text-[11px] text-slate-500 italic pt-2 border-t border-amber-100">
-                  "{matchedAncestor.bio}"
+                  "{matchedMember.bio}"
                 </p>
               )}
             </div>

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { AncestorMatchItem } from '../types/index.js';
+import { MemberMatchItem } from '../types/index.js';
 import { Sparkles, ArrowRight, CheckCircle2, ShieldAlert, RefreshCw, Layers } from 'lucide-react';
 
 interface MatchesViewProps {
-  matches: AncestorMatchItem[];
-  onReviewMatch: (match: AncestorMatchItem) => void;
+  matches: MemberMatchItem[];
+  onReviewMatch: (match: MemberMatchItem) => void;
   onTriggerScan: () => Promise<void>;
 }
 
@@ -37,14 +37,14 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
         <div>
           <div className="flex items-center space-x-2">
             <h2 className="font-serif-heading text-2xl font-bold text-slate-900">
-              Smart Ancestor Matches
+              Smart Member Matches
             </h2>
             <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 rounded">
               AI Matching Engine
             </span>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Detects shared ancestors across different family trees using Levenshtein distance, Jaro-Winkler phonetic algorithms, and birthplace proximity.
+            Detects shared members across different family trees using Levenshtein distance, Jaro-Winkler phonetic algorithms, and birthplace proximity.
           </p>
         </div>
 
@@ -96,7 +96,7 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
             No Matches Found
           </h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-4">
-            Try adding more ancestors with birthplaces and years, or click "Run Full Database Scan" to test cross-user comparisons.
+            Try adding more members with birthplaces and years, or click "Run Full Database Scan" to test cross-user comparisons.
           </p>
         </div>
       ) : (
@@ -125,18 +125,18 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
                   <div>
                     <div className="flex items-center space-x-2">
                       <h4 className="font-bold text-slate-900 text-base">
-                        {m.myAncestor.firstName} {m.myAncestor.lastName}
+                        {m.myMember.firstName} {m.myMember.lastName}
                       </h4>
                       <span className="text-slate-400 font-normal">↔</span>
                       <h4 className="font-bold text-slate-900 text-base">
-                        {m.matchedAncestor.firstName} {m.matchedAncestor.lastName}
+                        {m.matchedMember.firstName} {m.matchedMember.lastName}
                       </h4>
                     </div>
 
                     <p className="text-xs text-slate-500 mt-1">
                       Candidate found in tree of <strong className="text-slate-700">{m.otherUser.name}</strong> •{' '}
-                      Birthplaces: <span className="font-medium text-slate-700">{m.myAncestor.birthPlace || 'Unknown'}</span> vs{' '}
-                      <span className="font-medium text-slate-700">{m.matchedAncestor.birthPlace || 'Unknown'}</span>
+                      Birthplaces: <span className="font-medium text-slate-700">{m.myMember.birthPlace || 'Unknown'}</span> vs{' '}
+                      <span className="font-medium text-slate-700">{m.matchedMember.birthPlace || 'Unknown'}</span>
                     </p>
 
                     {/* Algorithmic pills */}

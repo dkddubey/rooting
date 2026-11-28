@@ -1,38 +1,38 @@
 import React from 'react';
-import { Ancestor } from '../types/index.js';
+import { Member } from '../types/index.js';
 import { TreePine } from 'lucide-react';
 
 interface PedigreeTreeProps {
-  ancestors: Ancestor[];
-  selectedNode: Ancestor;
-  onSelect: (ancestor: Ancestor) => void;
-  onEdit?: (ancestor: Ancestor) => void;
-  highlightedAncestorId?: string | null;
+  members: Member[];
+  selectedNode: Member;
+  onSelect: (member: Member) => void;
+  onEdit?: (member: Member) => void;
+  highlightedMemberId?: string | null;
 }
 
 export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
-  ancestors,
+  members,
   selectedNode,
   onSelect,
   onEdit,
-  highlightedAncestorId
+  highlightedMemberId
 }) => {
-  const ancestorMap = new Map(ancestors.map(a => [a.id, a]));
+  const memberMap = new Map(members.map(m => [m.id, m]));
   const getChildrenOf = (id: string) =>
-    ancestors.filter(a => a.fatherId === id || a.motherId === id);
+    members.filter(m => m.fatherId === id || m.motherId === id);
 
   // 1 level up: Parents
-  const father = selectedNode.fatherId ? ancestorMap.get(selectedNode.fatherId) : undefined;
-  const mother = selectedNode.motherId ? ancestorMap.get(selectedNode.motherId) : undefined;
+  const father = selectedNode.fatherId ? memberMap.get(selectedNode.fatherId) : undefined;
+  const mother = selectedNode.motherId ? memberMap.get(selectedNode.motherId) : undefined;
 
   // 2 levels up: Grandparents
-  const paternalGF = father?.fatherId ? ancestorMap.get(father.fatherId) : undefined;
-  const paternalGM = father?.motherId ? ancestorMap.get(father.motherId) : undefined;
-  const maternalGF = mother?.fatherId ? ancestorMap.get(mother.fatherId) : undefined;
-  const maternalGM = mother?.motherId ? ancestorMap.get(mother.motherId) : undefined;
+  const paternalGF = father?.fatherId ? memberMap.get(father.fatherId) : undefined;
+  const paternalGM = father?.motherId ? memberMap.get(father.motherId) : undefined;
+  const maternalGF = mother?.fatherId ? memberMap.get(mother.fatherId) : undefined;
+  const maternalGM = mother?.motherId ? memberMap.get(mother.motherId) : undefined;
 
   // Spouse of selected node
-  const spouse = selectedNode.spouseId ? ancestorMap.get(selectedNode.spouseId) : undefined;
+  const spouse = selectedNode.spouseId ? memberMap.get(selectedNode.spouseId) : undefined;
 
   // 1 level below: Children
   const children = getChildrenOf(selectedNode.id);
@@ -77,7 +77,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
                             person={paternalGF}
                             role="Grandfather"
                             isSelected={paternalGF.id === selectedNode.id}
-                            isHighlighted={paternalGF.id === highlightedAncestorId}
+                            isHighlighted={paternalGF.id === highlightedMemberId}
                             onSelect={onSelect}
                           />
                         )}
@@ -87,7 +87,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
                             person={paternalGM}
                             role="Grandmother"
                             isSelected={paternalGM.id === selectedNode.id}
-                            isHighlighted={paternalGM.id === highlightedAncestorId}
+                            isHighlighted={paternalGM.id === highlightedMemberId}
                             onSelect={onSelect}
                           />
                         )}
@@ -100,7 +100,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
                       person={father}
                       role="Father"
                       isSelected={father.id === selectedNode.id}
-                      isHighlighted={father.id === highlightedAncestorId}
+                      isHighlighted={father.id === highlightedMemberId}
                       onSelect={onSelect}
                     />
                   )}
@@ -123,7 +123,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
                             person={maternalGF}
                             role="Grandfather"
                             isSelected={maternalGF.id === selectedNode.id}
-                            isHighlighted={maternalGF.id === highlightedAncestorId}
+                            isHighlighted={maternalGF.id === highlightedMemberId}
                             onSelect={onSelect}
                           />
                         )}
@@ -133,7 +133,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
                             person={maternalGM}
                             role="Grandmother"
                             isSelected={maternalGM.id === selectedNode.id}
-                            isHighlighted={maternalGM.id === highlightedAncestorId}
+                            isHighlighted={maternalGM.id === highlightedMemberId}
                             onSelect={onSelect}
                           />
                         )}
@@ -146,7 +146,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
                       person={mother}
                       role="Mother"
                       isSelected={mother.id === selectedNode.id}
-                      isHighlighted={mother.id === highlightedAncestorId}
+                      isHighlighted={mother.id === highlightedMemberId}
                       onSelect={onSelect}
                     />
                   )}
@@ -165,7 +165,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
             person={selectedNode}
             role="Selected"
             isSelected={true}
-            isHighlighted={selectedNode.id === highlightedAncestorId}
+            isHighlighted={selectedNode.id === highlightedMemberId}
             onSelect={onSelect}
           />
           {spouse && (
@@ -175,7 +175,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
                 person={spouse}
                 role="Spouse"
                 isSelected={false}
-                isHighlighted={spouse.id === highlightedAncestorId}
+                isHighlighted={spouse.id === highlightedMemberId}
                 onSelect={onSelect}
               />
             </>
@@ -195,7 +195,6 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
 
                 return (
                   <div key={child.id} className="relative flex flex-col items-center px-3">
-                    {/* Horizontal sibling connector segments */}
                     {!isOnly && (
                       <div
                         className="absolute top-0 h-0.5 bg-gray-300"
@@ -210,7 +209,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
                       person={child}
                       role={child.gender === 'female' ? 'Daughter' : child.gender === 'male' ? 'Son' : 'Child'}
                       isSelected={false}
-                      isHighlighted={child.id === highlightedAncestorId}
+                      isHighlighted={child.id === highlightedMemberId}
                       onSelect={onSelect}
                     />
 
@@ -239,7 +238,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
                                   person={gc}
                                   role={gc.gender === 'female' ? 'Granddaughter' : gc.gender === 'male' ? 'Grandson' : 'Grandchild'}
                                   isSelected={false}
-                                  isHighlighted={gc.id === highlightedAncestorId}
+                                  isHighlighted={gc.id === highlightedMemberId}
                                   onSelect={onSelect}
                                 />
                               </div>
@@ -266,11 +265,11 @@ function TreeNode({
   isHighlighted,
   onSelect
 }: {
-  person: Ancestor;
+  person: Member;
   role: string;
   isSelected: boolean;
   isHighlighted?: boolean;
-  onSelect: (a: Ancestor) => void;
+  onSelect: (m: Member) => void;
 }) {
   const isMale = person.gender === 'male';
   const isFemale = person.gender === 'female';
@@ -296,7 +295,7 @@ function TreeNode({
           isSelected ? 'bg-white/20 text-white border-white/30' : badgeColor
         }`}
       >
-        {person.firstName[0]}{person.lastName[0]}
+        {person.firstName[0]}{person.lastName?.[0] || ''}
       </div>
       <div className="min-w-0">
         <div
@@ -327,7 +326,7 @@ export function PedigreeEmpty({ onOpenAddModal }: { onOpenAddModal: () => void }
       </div>
       <h3 className="text-lg font-bold text-gray-900 mb-2">Start your family tree</h3>
       <p className="text-sm text-gray-500 mb-6 max-w-xs mx-auto">
-        Add your parents, grandparents, or other family members to build your ancestral history.
+        Add your parents, grandparents, or other family members to build your family history.
       </p>
       <button
         onClick={onOpenAddModal}

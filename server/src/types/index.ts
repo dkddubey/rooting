@@ -8,9 +8,10 @@ export interface UserProfile {
   createdAt: Date;
 }
 
-export interface AncestorData {
+export interface MemberData {
   id: string;
-  userId: string;
+  ownerUserId: string;
+  linkedUserId?: string | null;
   firstName: string;
   lastName: string;
   maidenName?: string | null;
@@ -21,6 +22,7 @@ export interface AncestorData {
   deathPlace?: string | null;
   bio?: string | null;
   photoUrl?: string | null;
+  visibility?: string;
   fatherId?: string | null;
   motherId?: string | null;
   spouseId?: string | null;
@@ -44,9 +46,9 @@ export interface MatchReasonMetrics {
 }
 
 export interface KinshipResult {
-  commonAncestorId: string | null;
-  commonAncestorName: string | null;
-  commonAncestorBirthYear: number | null;
+  commonMemberId: string | null;
+  commonMemberName: string | null;
+  commonMemberBirthYear: number | null;
   depthUser1: number;
   depthUser2: number;
   totalDistance: number;
@@ -54,4 +56,3 @@ export interface KinshipResult {
   pathUser1: Array<{ id: string; name: string; relation: string }>;
   pathUser2: Array<{ id: string; name: string; relation: string }>;
 }
-

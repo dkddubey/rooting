@@ -1,29 +1,29 @@
 import React from 'react';
-import { Ancestor } from '../types/index.js';
-import { MapPin, Calendar, Edit3, Trash2, UserPlus, Heart } from 'lucide-react';
+import { Member } from '../types/index.js';
+import { MapPin, Calendar, Edit3, Trash2, UserPlus, Link2 } from 'lucide-react';
 
-interface AncestorNodeCardProps {
-  ancestor: Ancestor;
-  onEdit: (ancestor: Ancestor) => void;
+interface MemberNodeCardProps {
+  member: Member;
+  onEdit: (member: Member) => void;
   onDelete: (id: string) => void;
-  onAddRelative: (parentAncestor: Ancestor) => void;
+  onAddRelative: (parentMember: Member) => void;
   isHighlighted?: boolean;
 }
 
-export const AncestorNodeCard: React.FC<AncestorNodeCardProps> = ({
-  ancestor,
+export const MemberNodeCard: React.FC<MemberNodeCardProps> = ({
+  member,
   onEdit,
   onDelete,
   onAddRelative,
   isHighlighted = false
 }) => {
-  const isMale = ancestor.gender === 'male';
-  const isFemale = ancestor.gender === 'female';
+  const isMale = member.gender === 'male';
+  const isFemale = member.gender === 'female';
 
-  const lifespan = ancestor.birthYear
-    ? `${ancestor.birthYear} – ${ancestor.deathYear || 'Living'}`
-    : ancestor.deathYear
-    ? `Died ${ancestor.deathYear}`
+  const lifespan = member.birthYear
+    ? `${member.birthYear} – ${member.deathYear || 'Living'}`
+    : member.deathYear
+    ? `Died ${member.deathYear}`
     : 'Date Unknown';
 
   return (
@@ -38,7 +38,6 @@ export const AncestorNodeCard: React.FC<AncestorNodeCardProps> = ({
           : 'border-slate-200 hover:border-forest-300'
       }`}
     >
-      {/* Top Accent Strip */}
       <div
         className={`h-1.5 w-full rounded-t-xl ${
           isHighlighted
@@ -52,15 +51,14 @@ export const AncestorNodeCard: React.FC<AncestorNodeCardProps> = ({
       />
 
       <div className="p-3.5 space-y-2">
-        {/* Header: Name & Gender */}
         <div className="flex items-start justify-between">
           <div className="pr-2">
             <h4 className="font-semibold text-slate-900 text-sm leading-snug">
-              {ancestor.firstName} {ancestor.lastName}
+              {member.firstName} {member.lastName}
             </h4>
-            {ancestor.maidenName && (
+            {member.maidenName && (
               <p className="text-[11px] text-slate-500 italic">
-                (née {ancestor.maidenName})
+                (née {member.maidenName})
               </p>
             )}
           </div>
@@ -74,52 +72,54 @@ export const AncestorNodeCard: React.FC<AncestorNodeCardProps> = ({
                 : 'bg-slate-100 text-slate-600'
             }`}
           >
-            {ancestor.gender}
+            {member.gender}
           </span>
         </div>
 
-        {/* Lifespan */}
         <div className="flex items-center text-xs text-slate-600 space-x-1.5">
           <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           <span>{lifespan}</span>
         </div>
 
-        {/* Birthplace */}
-        {ancestor.birthPlace && (
+        {member.birthPlace && (
           <div className="flex items-center text-xs text-slate-600 space-x-1.5 truncate">
             <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="truncate" title={ancestor.birthPlace}>
-              {ancestor.birthPlace}
+            <span className="truncate" title={member.birthPlace}>
+              {member.birthPlace}
             </span>
           </div>
         )}
 
-        {/* Bio snippet if available */}
-        {ancestor.bio && (
+        {member.linkedUser && (
+          <div className="flex items-center text-[11px] text-blue-700 space-x-1 truncate">
+            <Link2 className="w-3 h-3 shrink-0" />
+            <span className="truncate">Linked: {member.linkedUser.email}</span>
+          </div>
+        )}
+
+        {member.bio && (
           <p className="text-[11px] text-slate-500 line-clamp-2 pt-1 border-t border-slate-100">
-            {ancestor.bio}
+            {member.bio}
           </p>
         )}
 
-        {/* Parents Indicator if linked */}
-        {(ancestor.father || ancestor.mother) && (
+        {(member.father || member.mother) && (
           <div className="text-[10px] text-slate-400 pt-1 border-t border-slate-100 truncate">
             Parents:{' '}
             {[
-              ancestor.father ? `${ancestor.father.firstName}` : null,
-              ancestor.mother ? `${ancestor.mother.firstName}` : null
+              member.father ? `${member.father.firstName}` : null,
+              member.mother ? `${member.mother.firstName}` : null
             ]
               .filter(Boolean)
               .join(' & ')}
           </div>
         )}
 
-        {/* Quick Node Actions */}
         <div className="pt-2 flex items-center justify-between border-t border-slate-100">
           <button
-            onClick={() => onAddRelative(ancestor)}
+            onClick={() => onAddRelative(member)}
             className="inline-flex items-center space-x-1 text-[11px] font-medium text-forest-700 hover:text-forest-900 transition"
-            title="Add Child or Parent"
+            title="Add Child or Link"
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span>Connect</span>
@@ -127,16 +127,16 @@ export const AncestorNodeCard: React.FC<AncestorNodeCardProps> = ({
 
           <div className="flex items-center space-x-1">
             <button
-              onClick={() => onEdit(ancestor)}
+              onClick={() => onEdit(member)}
               className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
-              title="Edit Ancestor"
+              title="Edit Member"
             >
               <Edit3 className="w-3.5 h-3.5" />
             </button>
             <button
-              onClick={() => onDelete(ancestor.id)}
+              onClick={() => onDelete(member.id)}
               className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-              title="Delete Ancestor"
+              title="Delete Member"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -146,4 +146,3 @@ export const AncestorNodeCard: React.FC<AncestorNodeCardProps> = ({
     </div>
   );
 };
-

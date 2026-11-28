@@ -1,24 +1,24 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Ancestor } from '../types/index.js';
+import { Member } from '../types/index.js';
 import { PedigreeTree, PedigreeEmpty } from './PedigreeTree.js';
 import { ZoomIn, ZoomOut, Maximize2, Search, Plus, Edit3, Trash2, UserPlus, TreePine } from 'lucide-react';
 
 interface FamilyTreeCanvasProps {
-  ancestors: Ancestor[];
-  onEdit: (ancestor: Ancestor) => void;
+  members: Member[];
+  onEdit: (member: Member) => void;
   onDelete: (id: string) => void;
-  onAddRelative: (parent: Ancestor) => void;
+  onAddRelative: (parent: Member) => void;
   onOpenAddModal: () => void;
-  highlightedAncestorId?: string | null;
+  highlightedMemberId?: string | null;
 }
 
 export const FamilyTreeCanvas: React.FC<FamilyTreeCanvasProps> = ({
-  ancestors,
+  members,
   onEdit,
   onDelete,
   onAddRelative,
   onOpenAddModal,
-  highlightedAncestorId
+  highlightedMemberId
 }) => {
   const [zoom, setZoom] = useState<number>(1);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -26,30 +26,30 @@ export const FamilyTreeCanvas: React.FC<FamilyTreeCanvasProps> = ({
   const [showMembers, setShowMembers] = useState<boolean>(false);
 
   useEffect(() => {
-    if (highlightedAncestorId && ancestors.some(a => a.id === highlightedAncestorId)) {
-      setSelectedId(highlightedAncestorId);
+    if (highlightedMemberId && members.some(a => a.id === highlightedMemberId)) {
+      setSelectedId(highlightedMemberId);
     }
-  }, [highlightedAncestorId, ancestors]);
+  }, [highlightedMemberId, members]);
 
-  const filteredAncestors = useMemo(() => {
+  const filteredMembers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return ancestors;
-    return ancestors.filter(a => {
+    if (!q) return members;
+    return members.filter(a => {
       const fullName = `${a.firstName} ${a.lastName} ${a.maidenName || ''}`.toLowerCase();
       const place = `${a.birthPlace || ''} ${a.deathPlace || ''}`.toLowerCase();
       return fullName.includes(q) || place.includes(q);
     });
-  }, [ancestors, searchQuery]);
+  }, [members, searchQuery]);
 
   const selectedNode = useMemo(() => {
     if (selectedId) {
-      const found = ancestors.find(a => a.id === selectedId);
+      const found = members.find(a => a.id === selectedId);
       if (found) return found;
     }
-    return filteredAncestors[0] || ancestors[0] || null;
-  }, [ancestors, filteredAncestors, selectedId]);
+    return filteredMembers[0] || members[0] || null;
+  }, [members, filteredMembers, selectedId]);
 
-  if (ancestors.length === 0 || !selectedNode) {
+  if (members.length === 0 || !selectedNode) {
     return <PedigreeEmpty onOpenAddModal={onOpenAddModal} />;
   }
 
@@ -67,7 +67,7 @@ export const FamilyTreeCanvas: React.FC<FamilyTreeCanvasProps> = ({
             }`}
           >
             <TreePine className="w-3.5 h-3.5 text-green-600" />
-            <span>{showMembers ? 'Hide Members' : `Members (${filteredAncestors.length})`}</span>
+            <span>{showMembers ? 'Hide Members' : `Members (${filteredMembers.length})`}</span>
           </button>
 
           <div className="relative w-full">
@@ -128,11 +128,11 @@ export const FamilyTreeCanvas: React.FC<FamilyTreeCanvasProps> = ({
             <div className="px-4 py-2.5 border-b border-gray-200 flex items-center justify-between text-xs font-semibold text-gray-700">
               <span className="flex items-center space-x-1.5">
                 <TreePine className="w-3.5 h-3.5 text-green-600" />
-                <span>Members ({filteredAncestors.length})</span>
+                <span>Members ({filteredMembers.length})</span>
               </span>
             </div>
             <div className="divide-y divide-gray-100 max-h-56 md:max-h-[520px] overflow-y-auto">
-              {filteredAncestors.map(a => {
+              {filteredMembers.map(a => {
                 const active = a.id === selectedNode.id;
                 return (
                   <button
@@ -202,11 +202,11 @@ export const FamilyTreeCanvas: React.FC<FamilyTreeCanvasProps> = ({
               }}
             >
               <PedigreeTree
-                ancestors={ancestors}
+                members={members}
                 selectedNode={selectedNode}
-                onSelect={a => setSelectedId(a.id)}
+                onSelect={m => setSelectedId(m.id)}
                 onEdit={onEdit}
-                highlightedAncestorId={highlightedAncestorId}
+                highlightedMemberId={highlightedMemberId}
               />
             </div>
           </div>

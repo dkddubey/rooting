@@ -14,24 +14,23 @@ export class MatchController {
       const userId = req.user?.userId;
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-      const matches = await prisma.ancestorMatch.findMany({
+      const matches = await prisma.memberMatch.findMany({
         where: {
           OR: [{ user1Id: userId }, { user2Id: userId }]
         },
         include: {
           user1: { select: { id: true, name: true, email: true, bio: true } },
           user2: { select: { id: true, name: true, email: true, bio: true } },
-          ancestor1: true,
-          ancestor2: true
+          member1: true,
+          member2: true
         },
         orderBy: { matchScore: 'desc' }
       });
 
-      // Format from perspective of the requesting user
       const formatted = matches.map(m => {
         const isUser1 = m.user1Id === userId;
-        const myAncestor = isUser1 ? m.ancestor1 : m.ancestor2;
-        const matchedAncestor = isUser1 ? m.ancestor2 : m.ancestor1;
+        const myMember = isUser1 ? m.member1 : m.member2;
+        const matchedMember = isUser1 ? m.member2 : m.member1;
         const otherUser = isUser1 ? m.user2 : m.user1;
 
         let parsedReasons = {};
@@ -45,8 +44,8 @@ export class MatchController {
           id: m.id,
           score: m.matchScore,
           status: m.status,
-          myAncestor,
-          matchedAncestor,
+          myMember,
+          matchedMember,
           otherUser,
           metrics: parsedReasons,
           createdAt: m.createdAt
@@ -61,7 +60,7 @@ export class MatchController {
   }
 
   /**
-   * Accept an ancestor match and automatically establish user connection as relatives
+   * Accept a member match and automatically establish user connection as FAMILY
    */
   public static async acceptMatch(req: AuthenticatedRequest, res: Response) {
     try {
@@ -70,11 +69,11 @@ export class MatchController {
 
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-      const match = await prisma.ancestorMatch.findUnique({
+      const match = await prisma.memberMatch.findUnique({
         where: { id },
         include: {
-          ancestor1: true,
-          ancestor2: true,
+          member1: true,
+          member2: true,
           user1: { select: { id: true, name: true } },
           user2: { select: { id: true, name: true } }
         }
@@ -88,20 +87,16 @@ export class MatchController {
         return res.status(403).json({ error: 'Unauthorized to accept this match' });
       }
 
-      // Update match status to ACCEPTED
-      const updatedMatch = await prisma.ancestorMatch.update({
+      const updatedMatch = await prisma.memberMatch.update({
         where: { id },
         data: { status: 'ACCEPTED' }
       });
 
       const otherUserId = match.user1Id === userId ? match.user2Id : match.user1Id;
-
-      // Compute kinship title via the kinshipService
       const kinship = await KinshipService.computeKinshipBetweenUsers(userId, otherUserId);
       const kinshipTitle = kinship.kinshipRelationship;
 
-      // Automatically create or update accepted user connection
-      const existingConnection = await prisma.userConnection.findFirst({
+      const existingConnection = await prisma.connection.findFirst({
         where: {
           OR: [
             { requesterId: userId, receiverId: otherUserId },
@@ -111,39 +106,38 @@ export class MatchController {
       });
 
       if (existingConnection) {
-        await prisma.userConnection.update({
+        await prisma.connection.update({
           where: { id: existingConnection.id },
           data: {
             status: 'ACCEPTED',
-            relationType: 'RELATIVE',
+            connectionType: 'FAMILY',
             kinshipTitle,
-            commonAncestorId: kinship.commonAncestorId || match.ancestor1Id
+            commonMemberId: kinship.commonMemberId || match.member1Id
           }
         });
       } else {
-        await prisma.userConnection.create({
+        await prisma.connection.create({
           data: {
             requesterId: userId,
             receiverId: otherUserId,
             status: 'ACCEPTED',
-            relationType: 'RELATIVE',
+            connectionType: 'FAMILY',
             kinshipTitle,
-            commonAncestorId: kinship.commonAncestorId || match.ancestor1Id,
-            notes: `Connected via verified ancestor match: ${match.ancestor1.firstName} ${match.ancestor1.lastName}`
+            commonMemberId: kinship.commonMemberId || match.member1Id,
+            notes: `Connected via verified family member match: ${match.member1.firstName} ${match.member1.lastName}`
           }
         });
       }
 
-      // Notify the other user in real-time
       socketService.emitToUser(otherUserId, 'connection:accepted', {
         matchId: id,
         otherUserId: userId,
         kinshipTitle,
-        commonAncestorName: kinship.commonAncestorName
+        commonMemberName: kinship.commonMemberName
       });
 
       return res.json({
-        message: 'Match accepted and relative connection established!',
+        message: 'Match accepted and family connection established!',
         match: updatedMatch,
         kinshipTitle
       });
@@ -163,12 +157,12 @@ export class MatchController {
 
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-      const match = await prisma.ancestorMatch.findUnique({ where: { id } });
+      const match = await prisma.memberMatch.findUnique({ where: { id } });
       if (!match || (match.user1Id !== userId && match.user2Id !== userId)) {
         return res.status(404).json({ error: 'Match not found or unauthorized' });
       }
 
-      const updated = await prisma.ancestorMatch.update({
+      const updated = await prisma.memberMatch.update({
         where: { id },
         data: { status: 'DISMISSED' }
       });
@@ -191,4 +185,3 @@ export class MatchController {
     }
   }
 }
-

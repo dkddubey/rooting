@@ -4,39 +4,36 @@ import { socketService } from './socketService.js';
 
 export class MatchingService {
   /**
-   * Run background matching job for a specific ancestor against other users' trees
+   * Run background matching job for a specific member against other users' trees
    */
-  public static async scanAndMatchAncestor(ancestorId: string): Promise<any[]> {
+  public static async scanAndMatchMember(memberId: string): Promise<any[]> {
     try {
-      // 1. Fetch target ancestor with user information
-      const targetAncestor = await prisma.ancestor.findUnique({
-        where: { id: ancestorId },
-        include: { user: { select: { id: true, name: true, email: true } } }
+      const targetMember = await prisma.member.findUnique({
+        where: { id: memberId },
+        include: { ownerUser: { select: { id: true, name: true, email: true } } }
       });
 
-      if (!targetAncestor) return [];
+      if (!targetMember) return [];
 
-      // 2. Fetch all ancestors from OTHER users
-      const candidateAncestors = await prisma.ancestor.findMany({
+      const candidateMembers = await prisma.member.findMany({
         where: {
-          userId: { not: targetAncestor.userId }
+          ownerUserId: { not: targetMember.ownerUserId }
         },
         include: {
-          user: { select: { id: true, name: true, email: true } }
+          ownerUser: { select: { id: true, name: true, email: true } }
         }
       });
 
       const newMatches = [];
-      const thresholdScore = config.matchThreshold * 100; // e.g. 85.0
+      const thresholdScore = config.matchThreshold * 100;
 
-      for (const candidate of candidateAncestors) {
-        // Run smart fuzzy matching algorithms
+      for (const candidate of candidateMembers) {
         const metrics = computeCompositeMatch(
           {
-            firstName: targetAncestor.firstName,
-            lastName: targetAncestor.lastName,
-            birthYear: targetAncestor.birthYear,
-            birthPlace: targetAncestor.birthPlace
+            firstName: targetMember.firstName,
+            lastName: targetMember.lastName,
+            birthYear: targetMember.birthYear,
+            birthPlace: targetMember.birthPlace
           },
           {
             firstName: candidate.firstName,
@@ -47,23 +44,22 @@ export class MatchingService {
         );
 
         if (metrics.overallScore >= thresholdScore) {
-          // Check if match already exists (in either order)
-          const existing = await prisma.ancestorMatch.findFirst({
+          const existing = await prisma.memberMatch.findFirst({
             where: {
               OR: [
-                { ancestor1Id: targetAncestor.id, ancestor2Id: candidate.id },
-                { ancestor1Id: candidate.id, ancestor2Id: targetAncestor.id }
+                { member1Id: targetMember.id, member2Id: candidate.id },
+                { member1Id: candidate.id, member2Id: targetMember.id }
               ]
             }
           });
 
           if (!existing) {
-            const match = await prisma.ancestorMatch.create({
+            const match = await prisma.memberMatch.create({
               data: {
-                user1Id: targetAncestor.userId,
-                user2Id: candidate.userId,
-                ancestor1Id: targetAncestor.id,
-                ancestor2Id: candidate.id,
+                user1Id: targetMember.ownerUserId,
+                user2Id: candidate.ownerUserId,
+                member1Id: targetMember.id,
+                member2Id: candidate.id,
                 matchScore: metrics.overallScore,
                 status: 'PENDING',
                 matchReasons: JSON.stringify(metrics)
@@ -71,30 +67,28 @@ export class MatchingService {
               include: {
                 user1: { select: { id: true, name: true, email: true } },
                 user2: { select: { id: true, name: true, email: true } },
-                ancestor1: true,
-                ancestor2: true
+                member1: true,
+                member2: true
               }
             });
 
             newMatches.push(match);
 
-            // Real-time notification dispatch via Socket.io to user 1
-            socketService.emitToUser(targetAncestor.userId, 'match:found', {
+            socketService.emitToUser(targetMember.ownerUserId, 'match:found', {
               matchId: match.id,
               score: metrics.overallScore,
-              yourAncestor: targetAncestor,
-              matchedAncestor: candidate,
-              otherUser: candidate.user,
+              yourMember: targetMember,
+              matchedMember: candidate,
+              otherUser: candidate.ownerUser,
               metrics
             });
 
-            // Real-time notification dispatch to user 2
-            socketService.emitToUser(candidate.userId, 'match:found', {
+            socketService.emitToUser(candidate.ownerUserId, 'match:found', {
               matchId: match.id,
               score: metrics.overallScore,
-              yourAncestor: candidate,
-              matchedAncestor: targetAncestor,
-              otherUser: targetAncestor.user,
+              yourMember: candidate,
+              matchedMember: targetMember,
+              otherUser: targetMember.ownerUser,
               metrics
             });
           }
@@ -103,24 +97,21 @@ export class MatchingService {
 
       return newMatches;
     } catch (error) {
-      console.error('[MatchingService] Error during scanAndMatchAncestor:', error);
+      console.error('Error in MatchingService:', error);
       return [];
     }
   }
 
   /**
-   * Run full cross-database scan across all ancestor pairs
+   * Run full database scan across all members
    */
   public static async runFullDatabaseScan(): Promise<number> {
-    const allAncestors = await prisma.ancestor.findMany();
-    let createdCount = 0;
-
-    for (const anc of allAncestors) {
-      const matches = await this.scanAndMatchAncestor(anc.id);
-      createdCount += matches.length;
+    const members = await prisma.member.findMany({ select: { id: true } });
+    let total = 0;
+    for (const m of members) {
+      const created = await MatchingService.scanAndMatchMember(m.id);
+      total += created.length;
     }
-
-    return createdCount;
+    return total;
   }
 }
-

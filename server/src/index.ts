@@ -4,7 +4,7 @@ import cors from 'cors';
 import { config, prisma } from './config/index.js';
 import { socketService } from './services/socketService.js';
 import authRoutes from './routes/authRoutes.js';
-import ancestorRoutes from './routes/ancestorRoutes.js';
+import memberRoutes from './routes/memberRoutes.js';
 import matchRoutes from './routes/matchRoutes.js';
 import connectionRoutes from './routes/connectionRoutes.js';
 import seedRoutes, { runDatabaseSeed } from './routes/seedRoutes.js';
@@ -34,7 +34,7 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
-app.use('/api/ancestors', ancestorRoutes);
+app.use('/api/members', memberRoutes);
 app.use('/api/matches', matchRoutes);
 app.use('/api/connections', connectionRoutes);
 app.use('/api/seed', seedRoutes);

@@ -6,7 +6,7 @@ interface ConnectionsViewProps {
   connections: UserConnectionItem[];
   onRespond: (id: string, status: 'ACCEPTED' | 'REJECTED') => Promise<void>;
   onInspectKinship: (otherUserId: string, otherUserName: string) => Promise<void>;
-  onSendRequest: (receiverId: string, relationType: 'RELATIVE' | 'FRIEND') => Promise<void>;
+  onSendRequest: (receiverId: string, connectionType: 'FAMILY' | 'FRIEND') => Promise<void>;
   onDeleteConnection?: (id: string) => Promise<void>;
   allUsers: Array<{ id: string; name: string; email: string; bio: string }>;
   currentUserId?: string;
@@ -27,20 +27,21 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'relatives' | 'pending' | 'discover'>('relatives');
   const [selectedUserToConnect, setSelectedUserToConnect] = useState<string>('');
-  const [selectedRelationType, setSelectedRelationType] = useState<'RELATIVE' | 'FRIEND'>('RELATIVE');
+  const [selectedConnectionType, setSelectedConnectionType] = useState<'FAMILY' | 'FRIEND'>('FAMILY');
   const [sending, setSending] = useState(false);
 
   const pendingRequests = connections.filter(c => c.status === 'PENDING' && !c.isRequester);
   const pendingRelRequests = relationshipRequests.filter(r => r.status === 'PENDING' && !r.isRequester);
   const totalPendingCount = pendingRequests.length + pendingRelRequests.length;
-  const acceptedRelatives = connections.filter(c => c.status === 'ACCEPTED' && c.relationType === 'RELATIVE');
+  const acceptedFamily = connections.filter(c => c.status === 'ACCEPTED' && c.connectionType !== 'FRIEND');
+  const acceptedFriends = connections.filter(c => c.status === 'ACCEPTED' && c.connectionType === 'FRIEND');
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedUserToConnect) return;
     setSending(true);
     try {
-      await onSendRequest(selectedUserToConnect, selectedRelationType);
+      await onSendRequest(selectedUserToConnect, selectedConnectionType);
       setSelectedUserToConnect('');
     } finally {
       setSending(false);
@@ -72,7 +73,7 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
               activeTab === 'relatives' ? 'bg-white text-forest-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Relatives ({acceptedRelatives.length})
+            Family & Friends ({acceptedFamily.length + acceptedFriends.length})
           </button>
           <button
             onClick={() => setActiveTab('pending')}
@@ -98,90 +99,129 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
         </div>
       </div>
 
-      {/* Relatives List */}
+      {/* Family & Friends List */}
       {activeTab === 'relatives' && (
-        <div className="space-y-4">
-          {acceptedRelatives.length === 0 ? (
+        <div className="space-y-6">
+          {acceptedFamily.length === 0 && acceptedFriends.length === 0 ? (
             <div className="p-12 text-center bg-white rounded-2xl border border-parchment-200">
               <Users className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="font-serif-heading font-bold text-lg text-slate-800">
-                No Connected Relatives Yet
+              <h3 className="font-bold text-lg text-slate-800">
+                No Connections Yet
               </h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-4">
-                When ancestor matches are accepted or relative requests are confirmed, they will appear here with automated kinship calculations.
+                Connect with family members or friends to collaborate and share family trees.
               </p>
               <button
                 onClick={() => setActiveTab('discover')}
-                className="px-4 py-2 bg-forest-700 hover:bg-forest-800 text-white text-xs font-bold rounded-lg shadow-sm transition"
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm transition"
               >
                 Find & Connect With Users
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {acceptedRelatives.map(conn => (
-                <div
-                  key={conn.id}
-                  className="p-5 bg-white rounded-xl border border-parchment-200 shadow-sm hover:border-forest-300 transition space-y-3"
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-10 h-10 rounded-full bg-forest-100 text-forest-800 flex items-center justify-center font-bold text-sm">
-                        {conn.otherUser.name.charAt(0)}
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-slate-900 text-sm">
-                          {conn.otherUser.name}
-                        </h4>
-                        <p className="text-xs text-slate-500">{conn.otherUser.email}</p>
-                      </div>
-                    </div>
-
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-forest-50 text-forest-700 border border-forest-200">
-                      Relative
-                    </span>
-                  </div>
-
-                  {/* Kinship Pill */}
-                  {conn.kinshipTitle ? (
-                    <div className="p-2.5 rounded-lg bg-parchment-50 border border-parchment-200 flex items-center justify-between text-xs">
-                      <div className="font-medium text-forest-900">
-                        {conn.kinshipTitle}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-xs text-slate-400 italic">
-                      Kinship hierarchy pending common ancestor verification
-                    </div>
-                  )}
-
-                  {conn.otherUser.bio && (
-                    <p className="text-xs text-slate-600 italic line-clamp-2">
-                      "{conn.otherUser.bio}"
-                    </p>
-                  )}
-
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                    {onDeleteConnection ? (
-                      <button
-                        onClick={() => onDeleteConnection(conn.id)}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 text-xs font-medium rounded-lg transition"
+            <>
+              {acceptedFamily.length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Family ({acceptedFamily.length})
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {acceptedFamily.map(conn => (
+                      <div
+                        key={conn.id}
+                        className="p-5 bg-white rounded-xl border border-parchment-200 shadow-sm hover:border-blue-300 transition space-y-3"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Remove</span>
-                      </button>
-                    ) : <span />}
-                    <button
-                      onClick={() => onInspectKinship(conn.otherUser.id, conn.otherUser.name)}
-                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-forest-50 hover:bg-forest-100 text-forest-800 text-xs font-semibold rounded-lg transition"
-                    >
-                      <GitMerge className="w-3.5 h-3.5" />
-                      <span>Explore Kinship Path</span>
-                    </button>
+                        <div className="flex items-start justify-between">
+                          <div className="flex items-center space-x-3">
+                            <div className="w-10 h-10 rounded-full bg-green-100 text-green-800 flex items-center justify-center font-bold text-sm">
+                              {conn.otherUser.name.charAt(0)}
+                            </div>
+                            <div>
+                              <h4 className="font-bold text-slate-900 text-sm">{conn.otherUser.name}</h4>
+                              <p className="text-xs text-slate-500">{conn.otherUser.email}</p>
+                            </div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-green-50 text-green-700 border border-green-200">
+                            Family
+                          </span>
+                        </div>
+                        {conn.kinshipTitle && (
+                          <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200 text-xs font-medium text-gray-800">
+                            {conn.kinshipTitle}
+                          </div>
+                        )}
+                        {conn.otherUser.bio && (
+                          <p className="text-xs text-slate-600 italic line-clamp-2">"{conn.otherUser.bio}"</p>
+                        )}
+                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                          {onDeleteConnection ? (
+                            <button
+                              onClick={() => onDeleteConnection(conn.id)}
+                              className="inline-flex items-center space-x-1 px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 text-xs font-medium rounded-lg transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          ) : <span />}
+                          <button
+                            onClick={() => onInspectKinship(conn.otherUser.id, conn.otherUser.name)}
+                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold rounded-lg transition"
+                          >
+                            <GitMerge className="w-3.5 h-3.5" />
+                            <span>Explore Kinship</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+
+              {acceptedFriends.length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Friends ({acceptedFriends.length})
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {acceptedFriends.map(conn => (
+                      <div
+                        key={conn.id}
+                        className="p-5 bg-white rounded-xl border border-parchment-200 shadow-sm hover:border-blue-300 transition space-y-3"
+                      >
+                        <div className="flex items-start justify-between">
+                          <div className="flex items-center space-x-3">
+                            <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-800 flex items-center justify-center font-bold text-sm">
+                              {conn.otherUser.name.charAt(0)}
+                            </div>
+                            <div>
+                              <h4 className="font-bold text-slate-900 text-sm">{conn.otherUser.name}</h4>
+                              <p className="text-xs text-slate-500">{conn.otherUser.email}</p>
+                            </div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
+                            Friend
+                          </span>
+                        </div>
+                        {conn.otherUser.bio && (
+                          <p className="text-xs text-slate-600 italic line-clamp-2">"{conn.otherUser.bio}"</p>
+                        )}
+                        {onDeleteConnection && (
+                          <div className="pt-2 border-t border-slate-100 flex justify-end">
+                            <button
+                              onClick={() => onDeleteConnection(conn.id)}
+                              className="inline-flex items-center space-x-1 px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 text-xs font-medium rounded-lg transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -255,7 +295,7 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                       {req.otherUser.name}
                     </h4>
                     <p className="text-xs text-slate-500">
-                      Wants to connect as a <strong className="text-slate-800">{req.relationType.toLowerCase()}</strong>
+                      Wants to connect as <strong className="text-slate-800">{(req.connectionType || 'FAMILY').toLowerCase()}</strong>
                     </p>
                     {req.kinshipTitle && (
                       <p className="text-xs text-forest-700 font-medium mt-0.5">
@@ -328,24 +368,24 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                 <label className="flex items-center space-x-1.5 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="radio"
-                    name="relationType"
-                    value="RELATIVE"
-                    checked={selectedRelationType === 'RELATIVE'}
-                    onChange={() => setSelectedRelationType('RELATIVE')}
-                    className="text-forest-600"
+                    name="connectionType"
+                    value="FAMILY"
+                    checked={selectedConnectionType === 'FAMILY'}
+                    onChange={() => setSelectedConnectionType('FAMILY')}
+                    className="text-blue-600"
                   />
-                  <span>Relative (computes common ancestor)</span>
+                  <span>Family</span>
                 </label>
                 <label className="flex items-center space-x-1.5 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="radio"
-                    name="relationType"
+                    name="connectionType"
                     value="FRIEND"
-                    checked={selectedRelationType === 'FRIEND'}
-                    onChange={() => setSelectedRelationType('FRIEND')}
-                    className="text-forest-600"
+                    checked={selectedConnectionType === 'FRIEND'}
+                    onChange={() => setSelectedConnectionType('FRIEND')}
+                    className="text-blue-600"
                   />
-                  <span>Research Peer / Friend</span>
+                  <span>Friend</span>
                 </label>
               </div>
             </div>

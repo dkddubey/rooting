@@ -1,9 +1,9 @@
 import { prisma } from '../config/index.js';
 import { KinshipResult } from '../types/index.js';
 
-interface AncestorNode {
+interface MemberNode {
   id: string;
-  userId: string;
+  ownerUserId: string;
   firstName: string;
   lastName: string;
   birthYear?: number | null;
@@ -13,19 +13,19 @@ interface AncestorNode {
 
 export class KinshipService {
   /**
-   * Traverse upward from an ancestor to get all ascendants with generation distance
+   * Traverse upward from a member to get all ascendants with generation distance
    */
-  private static async getAscendantPathMap(rootAncestorId: string): Promise<Map<string, { depth: number; path: AncestorNode[] }>> {
-    const map = new Map<string, { depth: number; path: AncestorNode[] }>();
-    const allAncestors = await prisma.ancestor.findMany();
-    const ancestorLookup = new Map<string, AncestorNode>();
+  private static async getAscendantPathMap(rootMemberId: string): Promise<Map<string, { depth: number; path: MemberNode[] }>> {
+    const map = new Map<string, { depth: number; path: MemberNode[] }>();
+    const allMembers = await prisma.member.findMany();
+    const memberLookup = new Map<string, MemberNode>();
 
-    allAncestors.forEach(a => {
-      ancestorLookup.set(a.id, a);
+    allMembers.forEach(m => {
+      memberLookup.set(m.id, m);
     });
 
-    const queue: Array<{ id: string; depth: number; path: AncestorNode[] }> = [];
-    const root = ancestorLookup.get(rootAncestorId);
+    const queue: Array<{ id: string; depth: number; path: MemberNode[] }> = [];
+    const root = memberLookup.get(rootMemberId);
 
     if (!root) return map;
 
@@ -34,14 +34,14 @@ export class KinshipService {
 
     while (queue.length > 0) {
       const current = queue.shift()!;
-      const anc = ancestorLookup.get(current.id);
-      if (!anc) continue;
+      const mem = memberLookup.get(current.id);
+      if (!mem) continue;
 
-      const parentIds = [anc.fatherId, anc.motherId].filter(Boolean) as string[];
+      const parentIds = [mem.fatherId, mem.motherId].filter(Boolean) as string[];
 
       for (const parentId of parentIds) {
         if (!map.has(parentId)) {
-          const parentObj = ancestorLookup.get(parentId);
+          const parentObj = memberLookup.get(parentId);
           if (parentObj) {
             const newPath = [...current.path, parentObj];
             const nextDepth = current.depth + 1;
@@ -58,7 +58,7 @@ export class KinshipService {
   /**
    * Determine exact English kinship nomenclature based on generational distances
    */
-  public static getKinshipTitle(depth1: number, depth2: number, commonAncestorName?: string): string {
+  public static getKinshipTitle(depth1: number, depth2: number, commonMemberName?: string): string {
     const minD = Math.min(depth1, depth2);
     const maxD = Math.max(depth1, depth2);
     const diff = maxD - minD;
@@ -82,8 +82,7 @@ export class KinshipService {
       return `${prefix}Aunt/Uncle & Grand-Niece/Nephew`;
     }
 
-    // Cousins
-    const cousinDegree = minD - 1; // 1 = First cousins, 2 = Second cousins, etc.
+    const cousinDegree = minD - 1;
     const degreeNames = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh'];
     const degreeName = degreeNames[cousinDegree - 1] || `${cousinDegree}th`;
 
@@ -97,51 +96,41 @@ export class KinshipService {
       baseRelation = `${degreeName} Cousins (${diff}x Removed)`;
     }
 
-    if (commonAncestorName) {
-      return `${baseRelation} via common ancestor ${commonAncestorName}`;
+    if (commonMemberName) {
+      return `${baseRelation} via ${commonMemberName}`;
     }
     return baseRelation;
   }
 
   /**
-   * Compute common ancestor and kinship between two users
+   * Compute common member and kinship between two users
    */
   public static async computeKinshipBetweenUsers(user1Id: string, user2Id: string): Promise<KinshipResult> {
-    // Find the latest/root ancestor for user 1 and user 2
-    const user1Ancestors = await prisma.ancestor.findMany({
-      where: { userId: user1Id },
+    const user1Members = await prisma.member.findMany({
+      where: { ownerUserId: user1Id },
       orderBy: { birthYear: 'desc' }
     });
 
-    const user2Ancestors = await prisma.ancestor.findMany({
-      where: { userId: user2Id },
+    const user2Members = await prisma.member.findMany({
+      where: { ownerUserId: user2Id },
       orderBy: { birthYear: 'desc' }
     });
 
-    if (user1Ancestors.length === 0 || user2Ancestors.length === 0) {
+    if (user1Members.length === 0 || user2Members.length === 0) {
       return {
-        commonAncestorId: null,
-        commonAncestorName: null,
-        commonAncestorBirthYear: null,
+        commonMemberId: null,
+        commonMemberName: null,
+        commonMemberBirthYear: null,
         depthUser1: 0,
         depthUser2: 0,
         totalDistance: 0,
-        kinshipRelationship: 'No ancestral trees recorded yet.',
+        kinshipRelationship: 'No family trees recorded yet.',
         pathUser1: [],
         pathUser2: []
       };
     }
 
-    // Try finding direct overlap in ancestor IDs first
-    // Or compare by names if trees are separately maintained nodes of same historical ancestor
-    const u1Map = new Map<string, AncestorNode>();
-    user1Ancestors.forEach(a => u1Map.set(a.id, a));
-
-    const u2Map = new Map<string, AncestorNode>();
-    user2Ancestors.forEach(a => u2Map.set(a.id, a));
-
-    // Check for matched/connected ancestors between user1 and user2
-    const acceptedMatches = await prisma.ancestorMatch.findMany({
+    const acceptedMatches = await prisma.memberMatch.findMany({
       where: {
         OR: [
           { user1Id, user2Id, status: 'ACCEPTED' },
@@ -150,8 +139,7 @@ export class KinshipService {
       }
     });
 
-    // Also check pending matches with score >= 90
-    const highMatches = await prisma.ancestorMatch.findMany({
+    const highMatches = await prisma.memberMatch.findMany({
       where: {
         OR: [
           { user1Id, user2Id },
@@ -162,23 +150,21 @@ export class KinshipService {
       orderBy: { matchScore: 'desc' }
     });
 
-    // Pick root nodes for both users (youngest or self)
-    const root1 = user1Ancestors[0];
-    const root2 = user2Ancestors[0];
+    const root1 = user1Members.find(m => m.linkedUserId === user1Id) || user1Members[0];
+    const root2 = user2Members.find(m => m.linkedUserId === user2Id) || user2Members[0];
 
     const map1 = await this.getAscendantPathMap(root1.id);
     const map2 = await this.getAscendantPathMap(root2.id);
 
-    // 1. Direct shared ancestor ID (if branches merged)
     for (const [id, data1] of map1.entries()) {
       if (map2.has(id)) {
         const data2 = map2.get(id)!;
-        const anc = await prisma.ancestor.findUnique({ where: { id } });
-        const name = anc ? `${anc.firstName} ${anc.lastName}` : 'Common Ancestor';
+        const mem = await prisma.member.findUnique({ where: { id } });
+        const name = mem ? `${mem.firstName} ${mem.lastName}` : 'Common Member';
         return {
-          commonAncestorId: id,
-          commonAncestorName: name,
-          commonAncestorBirthYear: anc?.birthYear || null,
+          commonMemberId: id,
+          commonMemberName: name,
+          commonMemberBirthYear: mem?.birthYear || null,
           depthUser1: data1.depth,
           depthUser2: data2.depth,
           totalDistance: data1.depth + data2.depth,
@@ -189,23 +175,22 @@ export class KinshipService {
       }
     }
 
-    // 2. Cross-referenced via AncestorMatch (e.g. Eleanor's Arthur Vance and Marcus's Arthur Vance)
     const matchesToCheck = acceptedMatches.length > 0 ? acceptedMatches : highMatches;
 
     for (const match of matchesToCheck) {
-      const matchAnc1Id = match.user1Id === user1Id ? match.ancestor1Id : match.ancestor2Id;
-      const matchAnc2Id = match.user1Id === user1Id ? match.ancestor2Id : match.ancestor1Id;
+      const matchMem1Id = match.user1Id === user1Id ? match.member1Id : match.member2Id;
+      const matchMem2Id = match.user1Id === user1Id ? match.member2Id : match.member1Id;
 
-      if (map1.has(matchAnc1Id) && map2.has(matchAnc2Id)) {
-        const data1 = map1.get(matchAnc1Id)!;
-        const data2 = map2.get(matchAnc2Id)!;
-        const anc = await prisma.ancestor.findUnique({ where: { id: matchAnc1Id } });
-        const name = anc ? `${anc.firstName} ${anc.lastName}` : 'Shared Ancestor';
+      if (map1.has(matchMem1Id) && map2.has(matchMem2Id)) {
+        const data1 = map1.get(matchMem1Id)!;
+        const data2 = map2.get(matchMem2Id)!;
+        const mem = await prisma.member.findUnique({ where: { id: matchMem1Id } });
+        const name = mem ? `${mem.firstName} ${mem.lastName}` : 'Shared Member';
 
         return {
-          commonAncestorId: matchAnc1Id,
-          commonAncestorName: name,
-          commonAncestorBirthYear: anc?.birthYear || null,
+          commonMemberId: matchMem1Id,
+          commonMemberName: name,
+          commonMemberBirthYear: mem?.birthYear || null,
           depthUser1: data1.depth,
           depthUser2: data2.depth,
           totalDistance: data1.depth + data2.depth,
@@ -217,16 +202,15 @@ export class KinshipService {
     }
 
     return {
-      commonAncestorId: null,
-      commonAncestorName: null,
-      commonAncestorBirthYear: null,
+      commonMemberId: null,
+      commonMemberName: null,
+      commonMemberBirthYear: null,
       depthUser1: 0,
       depthUser2: 0,
       totalDistance: 0,
-      kinshipRelationship: 'No direct common ancestor confirmed in recorded generations.',
+      kinshipRelationship: 'No direct common family member confirmed in recorded generations.',
       pathUser1: [],
       pathUser2: []
     };
   }
 }
-

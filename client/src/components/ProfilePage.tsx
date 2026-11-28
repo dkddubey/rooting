@@ -1,18 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.js';
 import { api } from '../services/api.js';
-import { Ancestor, UserConnectionItem, RelationshipRequestItem } from '../types/index.js';
+import { Member, UserConnectionItem, RelationshipRequestItem } from '../types/index.js';
 import { Mail, MapPin, Edit2, X, Users, Clock, Heart } from 'lucide-react';
 
 interface ProfilePageProps {
-  ancestors: Ancestor[];
+  members: Member[];
   connections: UserConnectionItem[];
   relationshipRequests: RelationshipRequestItem[];
   onDataUpdated: () => Promise<void>;
 }
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
-  ancestors,
+  members,
   connections,
   relationshipRequests,
   onDataUpdated
@@ -42,13 +42,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const initials = user?.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || '?';
 
   const acceptedConnections = connections.filter(c => c.status === 'ACCEPTED');
-  const potentialFathers = ancestors.filter(a => a.gender === 'male' || a.gender === 'other');
-  const potentialMothers = ancestors.filter(a => a.gender === 'female' || a.gender === 'other');
-  const potentialSpouses = ancestors;
+  const potentialFathers = members.filter(a => a.gender === 'male' || a.gender === 'other');
+  const potentialMothers = members.filter(a => a.gender === 'female' || a.gender === 'other');
+  const potentialSpouses = members;
 
-  const currentFather = ancestors.find(a => a.id === user?.fatherId);
-  const currentMother = ancestors.find(a => a.id === user?.motherId);
-  const currentSpouse = ancestors.find(a => a.id === user?.spouseId);
+  const currentFather = members.find(a => a.id === user?.fatherId);
+  const currentMother = members.find(a => a.id === user?.motherId);
+  const currentSpouse = members.find(a => a.id === user?.spouseId);
 
   const pendingSentRequests = relationshipRequests.filter(r => r.isRequester && r.status === 'PENDING');
 
@@ -238,7 +238,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 />
               </div>
 
-              {/* Parents & Spouse Selection (Ancestors + Connected Users) */}
+              {/* Parents & Spouse Selection (Members + Connected Users) */}
               <div className="space-y-3 pt-2 border-t border-gray-100">
                 <p className="text-[11px] text-gray-500">
                   Select from your family members or connected users (connected users will receive an approval request).

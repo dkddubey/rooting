@@ -61,7 +61,15 @@ export const LoginPage: React.FC = () => {
     try {
       const name = `${firstName.trim()} ${lastName.trim()}`;
       const bio = [gender, dob ? `Born ${dob}` : ''].filter(Boolean).join(' · ');
-      await register({ email: email.trim(), password, name, bio });
+      const birthYear = dob ? parseInt(dob.split('-')[0], 10) : undefined;
+      await register({
+        email: email.trim(),
+        password,
+        name,
+        bio,
+        gender: gender ? gender.toLowerCase() : undefined,
+        birthYear: birthYear && !isNaN(birthYear) ? birthYear : undefined
+      });
     } catch (err: any) {
       setError(err.message || 'Registration failed. Please try again.');
     } finally {
