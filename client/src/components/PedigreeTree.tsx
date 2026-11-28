@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Member } from '../types/index.js';
-import { TreePine } from 'lucide-react';
+import { TreePine, ChevronUp, ChevronDown } from 'lucide-react';
 
 interface PedigreeTreeProps {
   members: Member[];
@@ -17,31 +17,19 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
   onEdit,
   highlightedMemberId
 }) => {
+  const [upLevels, setUpLevels] = useState<number>(2);
+  const [downLevels, setDownLevels] = useState<number>(2);
+
   const memberMap = new Map(members.map(m => [m.id, m]));
   const getChildrenOf = (id: string) =>
     members.filter(m => m.fatherId === id || m.motherId === id);
 
-  // 1 level up: Parents
   const father = selectedNode.fatherId ? memberMap.get(selectedNode.fatherId) : undefined;
   const mother = selectedNode.motherId ? memberMap.get(selectedNode.motherId) : undefined;
-
-  // 2 levels up: Grandparents
-  const paternalGF = father?.fatherId ? memberMap.get(father.fatherId) : undefined;
-  const paternalGM = father?.motherId ? memberMap.get(father.motherId) : undefined;
-  const maternalGF = mother?.fatherId ? memberMap.get(mother.fatherId) : undefined;
-  const maternalGM = mother?.motherId ? memberMap.get(mother.motherId) : undefined;
-
-  // Spouse of selected node
   const spouse = selectedNode.spouseId ? memberMap.get(selectedNode.spouseId) : undefined;
-
-  // 1 level below: Children
   const children = getChildrenOf(selectedNode.id);
 
-  const hasPaternalGP = Boolean(paternalGF || paternalGM);
-  const hasMaternalGP = Boolean(maternalGF || maternalGM);
-  const hasGrandparents = hasPaternalGP || hasMaternalGP;
-  const hasParents = Boolean(father || mother);
-  const hasAnyRelations = hasGrandparents || hasParents || Boolean(spouse) || children.length > 0;
+  const hasAnyRelations = Boolean(father || mother || spouse || children.length > 0);
 
   if (!hasAnyRelations) {
     return (
@@ -60,203 +48,272 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
   }
 
   return (
-    <div className="overflow-x-auto py-3">
-      <div className="min-w-max mx-auto flex flex-col items-center px-4">
-        {/* LEVEL -2 & LEVEL -1: Grandparents -> Parents */}
-        {(hasGrandparents || hasParents) && (
-          <div className="flex flex-col items-center">
-            <div className="flex items-end justify-center gap-8">
-              {/* Paternal Branch (Grandparents -> Father) */}
-              {(hasPaternalGP || father) && (
-                <div className="flex flex-col items-center">
-                  {hasPaternalGP && (
-                    <>
-                      <div className="flex items-center">
-                        {paternalGF && (
-                          <TreeNode
-                            person={paternalGF}
-                            role="Grandfather"
-                            isSelected={paternalGF.id === selectedNode.id}
-                            isHighlighted={paternalGF.id === highlightedMemberId}
-                            onSelect={onSelect}
-                          />
-                        )}
-                        {paternalGF && paternalGM && <div className="w-4 h-0.5 bg-gray-300" />}
-                        {paternalGM && (
-                          <TreeNode
-                            person={paternalGM}
-                            role="Grandmother"
-                            isSelected={paternalGM.id === selectedNode.id}
-                            isHighlighted={paternalGM.id === highlightedMemberId}
-                            onSelect={onSelect}
-                          />
-                        )}
-                      </div>
-                      <div className="w-0.5 h-6 bg-gray-300" />
-                    </>
-                  )}
-                  {father && (
-                    <TreeNode
-                      person={father}
-                      role="Father"
-                      isSelected={father.id === selectedNode.id}
-                      isHighlighted={father.id === highlightedMemberId}
-                      onSelect={onSelect}
-                    />
-                  )}
-                </div>
-              )}
-
-              {/* Connector between Father and Mother */}
-              {father && mother && (
-                <div className="self-end mb-7 w-8 h-0.5 bg-gray-300 -mx-8 z-0" />
-              )}
-
-              {/* Maternal Branch (Grandparents -> Mother) */}
-              {(hasMaternalGP || mother) && (
-                <div className="flex flex-col items-center">
-                  {hasMaternalGP && (
-                    <>
-                      <div className="flex items-center">
-                        {maternalGF && (
-                          <TreeNode
-                            person={maternalGF}
-                            role="Grandfather"
-                            isSelected={maternalGF.id === selectedNode.id}
-                            isHighlighted={maternalGF.id === highlightedMemberId}
-                            onSelect={onSelect}
-                          />
-                        )}
-                        {maternalGF && maternalGM && <div className="w-4 h-0.5 bg-gray-300" />}
-                        {maternalGM && (
-                          <TreeNode
-                            person={maternalGM}
-                            role="Grandmother"
-                            isSelected={maternalGM.id === selectedNode.id}
-                            isHighlighted={maternalGM.id === highlightedMemberId}
-                            onSelect={onSelect}
-                          />
-                        )}
-                      </div>
-                      <div className="w-0.5 h-6 bg-gray-300" />
-                    </>
-                  )}
-                  {mother && (
-                    <TreeNode
-                      person={mother}
-                      role="Mother"
-                      isSelected={mother.id === selectedNode.id}
-                      isHighlighted={mother.id === highlightedMemberId}
-                      onSelect={onSelect}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Stem down from Parents to Selected Node */}
-            <div className="w-0.5 h-7 bg-gray-300" />
-          </div>
-        )}
-
-        {/* LEVEL 0: Selected Node (+ Spouse) */}
-        <div className="flex items-center">
-          <TreeNode
-            person={selectedNode}
-            role="Selected"
-            isSelected={true}
-            isHighlighted={selectedNode.id === highlightedMemberId}
-            onSelect={onSelect}
-          />
-          {spouse && (
-            <>
-              <div className="w-6 border-t-2 border-dashed border-rose-300" />
-              <TreeNode
-                person={spouse}
-                role="Spouse"
-                isSelected={false}
-                isHighlighted={spouse.id === highlightedMemberId}
-                onSelect={onSelect}
-              />
-            </>
-          )}
+    <div className="space-y-3">
+      {/* Level Controls */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="inline-flex items-center space-x-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-xs">
+          <ChevronUp className="w-3.5 h-3.5 text-gray-500" />
+          <span className="text-gray-600 font-medium">Upper:</span>
+          <button
+            type="button"
+            onClick={() => setUpLevels(v => Math.max(0, v - 1))}
+            disabled={upLevels <= 0}
+            className="w-5 h-5 rounded bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 disabled:opacity-40 font-bold leading-none"
+            title="Show fewer upper levels"
+          >
+            -
+          </button>
+          <span className="w-4 text-center font-semibold text-gray-800">{upLevels}</span>
+          <button
+            type="button"
+            onClick={() => setUpLevels(v => Math.min(6, v + 1))}
+            disabled={upLevels >= 6}
+            className="w-5 h-5 rounded bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 disabled:opacity-40 font-bold leading-none"
+            title="Add upper level"
+          >
+            +
+          </button>
         </div>
 
-        {/* LEVEL +1 & LEVEL +2: Children -> Grandchildren */}
-        {children.length > 0 && (
-          <div className="flex flex-col items-center">
-            <div className="w-0.5 h-6 bg-gray-300" />
-            <div className="flex items-start justify-center">
-              {children.map((child, idx) => {
-                const grandchildren = getChildrenOf(child.id);
-                const isFirst = idx === 0;
-                const isLast = idx === children.length - 1;
-                const isOnly = children.length === 1;
+        <div className="inline-flex items-center space-x-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-xs">
+          <ChevronDown className="w-3.5 h-3.5 text-gray-500" />
+          <span className="text-gray-600 font-medium">Lower:</span>
+          <button
+            type="button"
+            onClick={() => setDownLevels(v => Math.max(0, v - 1))}
+            disabled={downLevels <= 0}
+            className="w-5 h-5 rounded bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 disabled:opacity-40 font-bold leading-none"
+            title="Show fewer lower levels"
+          >
+            -
+          </button>
+          <span className="w-4 text-center font-semibold text-gray-800">{downLevels}</span>
+          <button
+            type="button"
+            onClick={() => setDownLevels(v => Math.min(6, v + 1))}
+            disabled={downLevels >= 6}
+            className="w-5 h-5 rounded bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 disabled:opacity-40 font-bold leading-none"
+            title="Add lower level"
+          >
+            +
+          </button>
+        </div>
+      </div>
 
-                return (
-                  <div key={child.id} className="relative flex flex-col items-center px-3">
-                    {!isOnly && (
-                      <div
-                        className="absolute top-0 h-0.5 bg-gray-300"
-                        style={{
-                          left: isFirst ? '50%' : 0,
-                          right: isLast ? '50%' : 0
-                        }}
-                      />
-                    )}
-                    <div className="w-0.5 h-5 bg-gray-300" />
-                    <TreeNode
-                      person={child}
-                      role={child.gender === 'female' ? 'Daughter' : child.gender === 'male' ? 'Son' : 'Child'}
-                      isSelected={false}
-                      isHighlighted={child.id === highlightedMemberId}
-                      onSelect={onSelect}
-                    />
+      {/* Tree Canvas */}
+      <div className="overflow-x-auto py-3">
+        <div className="min-w-max mx-auto flex flex-col items-center px-4">
+          {/* UPPER LEVELS (Parents -> Grandparents -> ...) */}
+          <UpperLevels
+            person={selectedNode}
+            remainingLevels={upLevels}
+            memberMap={memberMap}
+            selectedId={selectedNode.id}
+            highlightedMemberId={highlightedMemberId}
+            onSelect={onSelect}
+          />
 
-                    {/* LEVEL +2: Grandchildren */}
-                    {grandchildren.length > 0 && (
-                      <div className="flex flex-col items-center">
-                        <div className="w-0.5 h-5 bg-gray-300" />
-                        <div className="flex items-start justify-center">
-                          {grandchildren.map((gc, gcIdx) => {
-                            const gcFirst = gcIdx === 0;
-                            const gcLast = gcIdx === grandchildren.length - 1;
-                            const gcOnly = grandchildren.length === 1;
-                            return (
-                              <div key={gc.id} className="relative flex flex-col items-center px-2">
-                                {!gcOnly && (
-                                  <div
-                                    className="absolute top-0 h-0.5 bg-gray-300"
-                                    style={{
-                                      left: gcFirst ? '50%' : 0,
-                                      right: gcLast ? '50%' : 0
-                                    }}
-                                  />
-                                )}
-                                <div className="w-0.5 h-5 bg-gray-300" />
-                                <TreeNode
-                                  person={gc}
-                                  role={gc.gender === 'female' ? 'Granddaughter' : gc.gender === 'male' ? 'Grandson' : 'Grandchild'}
-                                  isSelected={false}
-                                  isHighlighted={gc.id === highlightedMemberId}
-                                  onSelect={onSelect}
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+          {/* SELECTED NODE (+ Spouse) */}
+          <div className="flex items-center">
+            <TreeNode
+              person={selectedNode}
+              role="Selected"
+              isSelected={true}
+              isHighlighted={selectedNode.id === highlightedMemberId}
+              onSelect={onSelect}
+            />
+            {spouse && (
+              <>
+                <div className="w-6 border-t-2 border-dashed border-rose-300" />
+                <TreeNode
+                  person={spouse}
+                  role="Spouse"
+                  isSelected={false}
+                  isHighlighted={spouse.id === highlightedMemberId}
+                  onSelect={onSelect}
+                />
+              </>
+            )}
           </div>
-        )}
+
+          {/* LOWER LEVELS (Children -> Grandchildren -> ...) */}
+          <LowerLevels
+            person={selectedNode}
+            remainingLevels={downLevels}
+            depth={1}
+            getChildrenOf={getChildrenOf}
+            highlightedMemberId={highlightedMemberId}
+            onSelect={onSelect}
+          />
+        </div>
       </div>
     </div>
   );
 };
+
+function UpperLevels({
+  person,
+  remainingLevels,
+  memberMap,
+  selectedId,
+  highlightedMemberId,
+  onSelect,
+  visited = new Set()
+}: {
+  person: Member;
+  remainingLevels: number;
+  memberMap: Map<string, Member>;
+  selectedId: string;
+  highlightedMemberId?: string | null;
+  onSelect: (m: Member) => void;
+  visited?: Set<string>;
+}) {
+  if (remainingLevels <= 0) return null;
+
+  const father =
+    person.fatherId && !visited.has(person.fatherId)
+      ? memberMap.get(person.fatherId)
+      : undefined;
+  const mother =
+    person.motherId && !visited.has(person.motherId)
+      ? memberMap.get(person.motherId)
+      : undefined;
+
+  if (!father && !mother) return null;
+
+  const nextVisited = new Set(visited);
+  if (father) nextVisited.add(father.id);
+  if (mother) nextVisited.add(mother.id);
+
+  return (
+    <div className="flex flex-col items-center">
+      <div className="flex items-end justify-center gap-8">
+        {father && (
+          <div className="flex flex-col items-center">
+            <UpperLevels
+              person={father}
+              remainingLevels={remainingLevels - 1}
+              memberMap={memberMap}
+              selectedId={selectedId}
+              highlightedMemberId={highlightedMemberId}
+              onSelect={onSelect}
+              visited={nextVisited}
+            />
+            <TreeNode
+              person={father}
+              role="Father"
+              isSelected={father.id === selectedId}
+              isHighlighted={father.id === highlightedMemberId}
+              onSelect={onSelect}
+            />
+          </div>
+        )}
+
+        {father && mother && (
+          <div className="self-end mb-7 w-8 h-0.5 bg-gray-300 -mx-8 z-0" />
+        )}
+
+        {mother && (
+          <div className="flex flex-col items-center">
+            <UpperLevels
+              person={mother}
+              remainingLevels={remainingLevels - 1}
+              memberMap={memberMap}
+              selectedId={selectedId}
+              highlightedMemberId={highlightedMemberId}
+              onSelect={onSelect}
+              visited={nextVisited}
+            />
+            <TreeNode
+              person={mother}
+              role="Mother"
+              isSelected={mother.id === selectedId}
+              isHighlighted={mother.id === highlightedMemberId}
+              onSelect={onSelect}
+            />
+          </div>
+        )}
+      </div>
+      <div className="w-0.5 h-6 bg-gray-300" />
+    </div>
+  );
+}
+
+function LowerLevels({
+  person,
+  remainingLevels,
+  depth,
+  getChildrenOf,
+  highlightedMemberId,
+  onSelect,
+  visited = new Set()
+}: {
+  person: Member;
+  remainingLevels: number;
+  depth: number;
+  getChildrenOf: (id: string) => Member[];
+  highlightedMemberId?: string | null;
+  onSelect: (m: Member) => void;
+  visited?: Set<string>;
+}) {
+  if (remainingLevels <= 0) return null;
+
+  const children = getChildrenOf(person.id).filter(c => !visited.has(c.id));
+  if (children.length === 0) return null;
+
+  const nextVisited = new Set(visited);
+  children.forEach(c => nextVisited.add(c.id));
+
+  const getRole = (c: Member) => {
+    if (depth === 1) return c.gender === 'female' ? 'Daughter' : c.gender === 'male' ? 'Son' : 'Child';
+    if (depth === 2) return c.gender === 'female' ? 'Granddaughter' : c.gender === 'male' ? 'Grandson' : 'Grandchild';
+    return 'Descendant';
+  };
+
+  return (
+    <div className="flex flex-col items-center">
+      <div className="w-0.5 h-6 bg-gray-300" />
+      <div className="flex items-start justify-center">
+        {children.map((child, idx) => {
+          const isFirst = idx === 0;
+          const isLast = idx === children.length - 1;
+          const isOnly = children.length === 1;
+
+          return (
+            <div key={child.id} className="relative flex flex-col items-center px-3">
+              {!isOnly && (
+                <div
+                  className="absolute top-0 h-0.5 bg-gray-300"
+                  style={{
+                    left: isFirst ? '50%' : 0,
+                    right: isLast ? '50%' : 0
+                  }}
+                />
+              )}
+              <div className="w-0.5 h-5 bg-gray-300" />
+              <TreeNode
+                person={child}
+                role={getRole(child)}
+                isSelected={false}
+                isHighlighted={child.id === highlightedMemberId}
+                onSelect={onSelect}
+              />
+              <LowerLevels
+                person={child}
+                remainingLevels={remainingLevels - 1}
+                depth={depth + 1}
+                getChildrenOf={getChildrenOf}
+                highlightedMemberId={highlightedMemberId}
+                onSelect={onSelect}
+                visited={nextVisited}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function TreeNode({
   person,

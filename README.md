@@ -1,6 +1,8 @@
 # RootsConnect 🌳
 
-> **Genealogy-based social network** where users map ancestral trees, discover shared heritage, and connect with living relatives using smart fuzzy & phonetic matching algorithms.
+> **Genealogy-based social network** where users map family trees, discover shared heritage, and connect with family and friends.
+>
+> 📖 **Quick Start & Runbook**: See [docs/RUNNING.md](docs/RUNNING.md) for how to run, test, and deploy **Backend, Web, and Mobile (Android & iOS)**.
 
 ---
 

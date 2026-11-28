@@ -165,7 +165,7 @@ export default function App() {
         pendingCount={pendingCount + pendingMatchesCount}
       />
 
-      <div className="pb-10">
+      <div className="pb-20 md:pb-10">
         {activeTab === 'home' && (
           <HomePage
             members={members}

@@ -17,13 +17,15 @@ socketService.init(server, config.clientOrigin);
 
 // Core Middleware
 app.use(cors({
-  origin: [
-    config.clientOrigin,
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:3000',
-    'http://127.0.0.1:3000'
-  ],
+  origin: config.isDev
+    ? true
+    : [
+        config.clientOrigin,
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://localhost:3000',
+        'http://127.0.0.1:3000'
+      ],
   credentials: true
 }));
 app.use(express.json());

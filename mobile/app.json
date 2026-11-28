@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Rooting",
+    "slug": "rooting-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.rooting.app"
+    },
+    "android": {
+      "package": "com.rooting.app",
+      "usesCleartextTraffic": true
+    }
+  }
+}
