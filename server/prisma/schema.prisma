@@ -15,6 +15,9 @@ model User {
   bio          String?
   avatarUrl    String?
   originPlaces String?  // JSON serialized string or comma-separated
+  fatherId     String?
+  motherId     String?
+  spouseId     String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -23,6 +26,8 @@ model User {
   connectionsReceived  UserConnection[] @relation("Receiver")
   matchesAsUser1       AncestorMatch[]  @relation("MatchUser1")
   matchesAsUser2       AncestorMatch[]  @relation("MatchUser2")
+  relRequestsSent      RelationshipRequest[] @relation("RelRequester")
+  relRequestsReceived  RelationshipRequest[] @relation("RelReceiver")
 }
 
 model Ancestor {
@@ -39,6 +44,7 @@ model Ancestor {
   deathPlace String?
   bio        String?
   photoUrl   String?
+  visibility String   @default("CONNECTIONS") // PUBLIC, CONNECTIONS, PRIVATE
 
   fatherId   String?
   father     Ancestor?  @relation("FatherChild", fields: [fatherId], references: [id], onDelete: SetNull)
@@ -100,5 +106,21 @@ model AncestorMatch {
   @@unique([ancestor1Id, ancestor2Id])
   @@index([user1Id, user2Id, status])
   @@index([matchScore])
+}
+
+model RelationshipRequest {
+  id           String   @id @default(uuid())
+  requesterId  String
+  requester    User     @relation("RelRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  receiverId   String
+  receiver     User     @relation("RelReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  role         String   // SPOUSE, FATHER, MOTHER
+  targetNodeId String?
+  status       String   @default("PENDING") // PENDING, ACCEPTED, REJECTED
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([receiverId, status])
+  @@index([requesterId, status])
 }
 

@@ -5,6 +5,9 @@ export interface User {
   bio?: string;
   avatarUrl?: string;
   originPlaces?: string[];
+  fatherId?: string | null;
+  motherId?: string | null;
+  spouseId?: string | null;
 }
 
 export interface Ancestor {
@@ -20,6 +23,7 @@ export interface Ancestor {
   deathPlace?: string | null;
   bio?: string | null;
   photoUrl?: string | null;
+  visibility?: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
   fatherId?: string | null;
   motherId?: string | null;
   spouseId?: string | null;
@@ -82,5 +86,18 @@ export interface KinshipDetails {
   kinshipRelationship: string;
   pathUser1: KinshipPathItem[];
   pathUser2: KinshipPathItem[];
+}
+
+export interface RelationshipRequestItem {
+  id: string;
+  requesterId: string;
+  receiverId: string;
+  role: 'SPOUSE' | 'FATHER' | 'MOTHER';
+  targetNodeId?: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
+  isRequester: boolean;
+  requester: { id: string; name: string; email: string };
+  receiver: { id: string; name: string; email: string };
+  createdAt: string;
 }
 

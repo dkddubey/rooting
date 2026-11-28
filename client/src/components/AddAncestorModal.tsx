@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Ancestor } from '../types/index.js';
+import { Ancestor, UserConnectionItem } from '../types/index.js';
 import { X, Sparkles, UserPlus } from 'lucide-react';
 
 interface AddAncestorModalProps {
@@ -9,6 +9,8 @@ interface AddAncestorModalProps {
   existingAncestors: Ancestor[];
   editingAncestor?: Ancestor | null;
   initialParent?: Ancestor | null;
+  connections?: UserConnectionItem[];
+  onSendRelationshipRequest?: (receiverId: string, role: 'SPOUSE' | 'FATHER' | 'MOTHER', targetNodeId?: string) => Promise<void>;
 }
 
 export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
@@ -17,7 +19,9 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
   onSave,
   existingAncestors,
   editingAncestor,
-  initialParent
+  initialParent,
+  connections = [],
+  onSendRelationshipRequest
 }) => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -28,6 +32,7 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
   const [birthPlace, setBirthPlace] = useState('');
   const [deathPlace, setDeathPlace] = useState('');
   const [bio, setBio] = useState('');
+  const [visibility, setVisibility] = useState<'PUBLIC' | 'CONNECTIONS' | 'PRIVATE'>('CONNECTIONS');
   const [fatherId, setFatherId] = useState('');
   const [motherId, setMotherId] = useState('');
   const [spouseId, setSpouseId] = useState('');
@@ -45,6 +50,7 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
       setBirthPlace(editingAncestor.birthPlace || '');
       setDeathPlace(editingAncestor.deathPlace || '');
       setBio(editingAncestor.bio || '');
+      setVisibility(editingAncestor.visibility || 'CONNECTIONS');
       setFatherId(editingAncestor.fatherId || '');
       setMotherId(editingAncestor.motherId || '');
       setSpouseId(editingAncestor.spouseId || '');
@@ -59,6 +65,7 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
       setBirthPlace(initialParent.birthPlace || '');
       setDeathPlace('');
       setBio('');
+      setVisibility('CONNECTIONS');
       if (initialParent.gender === 'male') {
         setFatherId(initialParent.id);
         setMotherId('');
@@ -77,6 +84,7 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
       setBirthPlace('');
       setDeathPlace('');
       setBio('');
+      setVisibility('CONNECTIONS');
       setFatherId('');
       setMotherId('');
       setSpouseId('');
@@ -97,6 +105,10 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
 
     setSubmitting(true);
     try {
+      const isUserFather = fatherId.startsWith('user:');
+      const isUserMother = motherId.startsWith('user:');
+      const isUserSpouse = spouseId.startsWith('user:');
+
       await onSave({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
@@ -107,10 +119,18 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
         birthPlace: birthPlace.trim() || null,
         deathPlace: deathPlace.trim() || null,
         bio: bio.trim() || null,
-        fatherId: fatherId || null,
-        motherId: motherId || null,
-        spouseId: spouseId || null
+        visibility,
+        fatherId: isUserFather ? editingAncestor?.fatherId || null : fatherId || null,
+        motherId: isUserMother ? editingAncestor?.motherId || null : motherId || null,
+        spouseId: isUserSpouse ? editingAncestor?.spouseId || null : spouseId || null
       });
+
+      if (onSendRelationshipRequest) {
+        if (isUserFather) await onSendRelationshipRequest(fatherId.slice(5), 'FATHER', editingAncestor?.id);
+        if (isUserMother) await onSendRelationshipRequest(motherId.slice(5), 'MOTHER', editingAncestor?.id);
+        if (isUserSpouse) await onSendRelationshipRequest(spouseId.slice(5), 'SPOUSE', editingAncestor?.id);
+      }
+
       onClose();
     } catch (err: any) {
       setError(err.message || 'Failed to save ancestor');
@@ -118,6 +138,8 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
       setSubmitting(false);
     }
   };
+
+  const acceptedConnections = connections.filter(c => c.status === 'ACCEPTED');
 
   const potentialFathers = existingAncestors.filter(
     a => (!editingAncestor || a.id !== editingAncestor.id) && (a.gender === 'male' || a.gender === 'other')
@@ -310,6 +332,15 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
                       {p.firstName} {p.lastName} ({p.birthYear || '?'})
                     </option>
                   ))}
+                  {acceptedConnections.length > 0 && (
+                    <optgroup label="Connected Users (sends request)">
+                      {acceptedConnections.map(c => (
+                        <option key={`u-${c.otherUser.id}`} value={`user:${c.otherUser.id}`}>
+                          {c.otherUser.name} (Connection)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
 
@@ -328,6 +359,15 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
                       {p.firstName} {p.lastName} ({p.birthYear || '?'})
                     </option>
                   ))}
+                  {acceptedConnections.length > 0 && (
+                    <optgroup label="Connected Users (sends request)">
+                      {acceptedConnections.map(c => (
+                        <option key={`u-${c.otherUser.id}`} value={`user:${c.otherUser.id}`}>
+                          {c.otherUser.name} (Connection)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
             </div>
@@ -347,6 +387,15 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
                     {s.firstName} {s.lastName} ({s.birthYear || '?'})
                   </option>
                 ))}
+                {acceptedConnections.length > 0 && (
+                  <optgroup label="Connected Users (sends request)">
+                    {acceptedConnections.map(c => (
+                      <option key={`u-${c.otherUser.id}`} value={`user:${c.otherUser.id}`}>
+                        {c.otherUser.name} (Connection)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
           </div>
@@ -363,6 +412,22 @@ export const AddAncestorModal: React.FC<AddAncestorModalProps> = ({
               placeholder="e.g. Immigrated 1914, stonemason in Boston harbor..."
               className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-forest-600"
             />
+          </div>
+
+          {/* Visibility */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Who can see this member?
+            </label>
+            <select
+              value={visibility}
+              onChange={e => setVisibility(e.target.value as 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE')}
+              className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-forest-600"
+            >
+              <option value="CONNECTIONS">Connections Only (visible to connected relatives)</option>
+              <option value="PUBLIC">Public (visible to everyone)</option>
+              <option value="PRIVATE">Private (hidden from connections — only visible to me)</option>
+            </select>
           </div>
 
           {/* Footer */}

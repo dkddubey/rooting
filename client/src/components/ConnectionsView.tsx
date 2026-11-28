@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
-import { UserConnectionItem, KinshipDetails } from '../types/index.js';
-import { Users, UserPlus, GitMerge, Check, X, Shield, Clock } from 'lucide-react';
+import { UserConnectionItem, RelationshipRequestItem } from '../types/index.js';
+import { Users, UserPlus, GitMerge, Check, X, Clock, Heart, Trash2 } from 'lucide-react';
 
 interface ConnectionsViewProps {
   connections: UserConnectionItem[];
   onRespond: (id: string, status: 'ACCEPTED' | 'REJECTED') => Promise<void>;
   onInspectKinship: (otherUserId: string, otherUserName: string) => Promise<void>;
   onSendRequest: (receiverId: string, relationType: 'RELATIVE' | 'FRIEND') => Promise<void>;
+  onDeleteConnection?: (id: string) => Promise<void>;
   allUsers: Array<{ id: string; name: string; email: string; bio: string }>;
   currentUserId?: string;
+  relationshipRequests?: RelationshipRequestItem[];
+  onRespondRelationship?: (id: string, status: 'ACCEPTED' | 'REJECTED') => Promise<void>;
 }
 
 export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
@@ -16,8 +19,11 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
   onRespond,
   onInspectKinship,
   onSendRequest,
+  onDeleteConnection,
   allUsers,
-  currentUserId
+  currentUserId,
+  relationshipRequests = [],
+  onRespondRelationship
 }) => {
   const [activeTab, setActiveTab] = useState<'relatives' | 'pending' | 'discover'>('relatives');
   const [selectedUserToConnect, setSelectedUserToConnect] = useState<string>('');
@@ -25,8 +31,9 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
   const [sending, setSending] = useState(false);
 
   const pendingRequests = connections.filter(c => c.status === 'PENDING' && !c.isRequester);
+  const pendingRelRequests = relationshipRequests.filter(r => r.status === 'PENDING' && !r.isRequester);
+  const totalPendingCount = pendingRequests.length + pendingRelRequests.length;
   const acceptedRelatives = connections.filter(c => c.status === 'ACCEPTED' && c.relationType === 'RELATIVE');
-  const acceptedFriends = connections.filter(c => c.status === 'ACCEPTED' && c.relationType === 'FRIEND');
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,10 +80,10 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
               activeTab === 'pending' ? 'bg-white text-forest-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Requests ({pendingRequests.length})
-            {pendingRequests.length > 0 && (
+            Requests ({totalPendingCount})
+            {totalPendingCount > 0 && (
               <span className="ml-1.5 px-1.5 py-0.2 bg-amber-500 text-white rounded-full text-[10px]">
-                {pendingRequests.length}
+                {totalPendingCount}
               </span>
             )}
           </button>
@@ -154,7 +161,16 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                     </p>
                   )}
 
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                    {onDeleteConnection ? (
+                      <button
+                        onClick={() => onDeleteConnection(conn.id)}
+                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 text-xs font-medium rounded-lg transition"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    ) : <span />}
                     <button
                       onClick={() => onInspectKinship(conn.otherUser.id, conn.otherUser.name)}
                       className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-forest-50 hover:bg-forest-100 text-forest-800 text-xs font-semibold rounded-lg transition"
@@ -170,17 +186,62 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
         </div>
       )}
 
-      {/* Pending Connection Requests */}
+      {/* Pending Connection & Family Relationship Requests */}
       {activeTab === 'pending' && (
         <div className="space-y-3">
-          {pendingRequests.length === 0 ? (
+          {totalPendingCount === 0 ? (
             <div className="p-8 text-center bg-white rounded-2xl border border-parchment-200">
               <Clock className="w-8 h-8 text-slate-300 mx-auto mb-2" />
               <p className="text-sm font-semibold text-slate-700">No Pending Requests</p>
               <p className="text-xs text-slate-500">You are all caught up!</p>
             </div>
           ) : (
-            pendingRequests.map(req => (
+            <>
+              {pendingRelRequests.map(rel => (
+                <div
+                  key={rel.id}
+                  className="p-4 bg-white rounded-xl border border-blue-200 shadow-sm flex items-center justify-between gap-4"
+                >
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-800 flex items-center justify-center font-bold text-sm">
+                      <Heart className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm">
+                        {rel.requester.name}
+                      </h4>
+                      <p className="text-xs text-slate-600">
+                        Wants to link you in their family tree as their{' '}
+                        <strong className="text-blue-700">{rel.role.toLowerCase()}</strong>
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Accepting will add you both to each other&apos;s family trees.
+                      </p>
+                    </div>
+                  </div>
+
+                  {onRespondRelationship && (
+                    <div className="flex items-center space-x-2">
+                      <button
+                        onClick={() => onRespondRelationship(rel.id, 'ACCEPTED')}
+                        className="inline-flex items-center space-x-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Accept</span>
+                      </button>
+                      <button
+                        onClick={() => onRespondRelationship(rel.id, 'REJECTED')}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                        title="Reject"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {pendingRequests.map(req => (
               <div
                 key={req.id}
                 className="p-4 bg-white rounded-xl border border-amber-200 shadow-sm flex items-center justify-between gap-4"
@@ -221,7 +282,8 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                   </button>
                 </div>
               </div>
-            ))
+            ))}
+            </>
           )}
         </div>
       )}

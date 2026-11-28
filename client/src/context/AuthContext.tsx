@@ -9,7 +9,15 @@ interface AuthContextType {
   login: (email: string, pass: string) => Promise<void>;
   register: (data: { email: string; password: string; name: string; bio?: string; originPlaces?: string[] }) => Promise<void>;
   resetPassword: (email: string, newPass: string) => Promise<void>;
-  updateProfile: (data: { name?: string; bio?: string; originPlaces?: string[]; avatarUrl?: string }) => Promise<void>;
+  updateProfile: (data: {
+    name?: string;
+    bio?: string;
+    originPlaces?: string[];
+    avatarUrl?: string;
+    fatherId?: string | null;
+    motherId?: string | null;
+    spouseId?: string | null;
+  }) => Promise<void>;
   switchDemoUser: (email: string) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
@@ -31,7 +39,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(null);
       }
     } catch (err) {
-      console.warn('Session expired or invalid token');
       localStorage.removeItem('rootsconnect_token');
       setToken(null);
       setUser(null);
@@ -41,33 +48,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    // If no token exists, automatically login as Eleanor Vance by default for seamless instant demo!
     const initAuth = async () => {
       const savedToken = localStorage.getItem('rootsconnect_token');
       if (savedToken) {
         try {
           const profile = await api.getMe();
           setUser(profile);
-          setLoading(false);
-          return;
         } catch (e) {
           localStorage.removeItem('rootsconnect_token');
+          setToken(null);
         }
       }
-
-      // Default quick demo login
-      try {
-        const res = await api.switchDemo('eleanor@rootsconnect.local');
-        localStorage.setItem('rootsconnect_token', res.token);
-        setToken(res.token);
-        setUser(res.user);
-      } catch (e) {
-        console.warn('Initial demo auto-login skipped');
-      } finally {
-        setLoading(false);
-      }
+      setLoading(false);
     };
-
     initAuth();
   }, []);
 
@@ -92,7 +85,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(res.user);
   };
 
-  const updateProfile = async (data: { name?: string; bio?: string; originPlaces?: string[]; avatarUrl?: string }) => {
+  const updateProfile = async (data: {
+    name?: string;
+    bio?: string;
+    originPlaces?: string[];
+    avatarUrl?: string;
+    fatherId?: string | null;
+    motherId?: string | null;
+    spouseId?: string | null;
+  }) => {
     const updated = await api.updateProfile(data);
     setUser(updated);
   };

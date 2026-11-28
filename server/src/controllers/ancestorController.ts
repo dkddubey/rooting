@@ -34,13 +34,55 @@ export class AncestorController {
    */
   public static async getTreeGraph(req: AuthenticatedRequest, res: Response) {
     try {
-      const userId = (req.query.userId as string) || req.user?.userId;
-      if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+      const currentUserId = req.user?.userId;
+      const userId = (req.query.userId as string) || currentUserId;
+      if (!currentUserId || !userId) return res.status(401).json({ error: 'Unauthorized' });
 
-      const ancestors = await prisma.ancestor.findMany({
+      let isConnected = true;
+      if (userId !== currentUserId) {
+        const connection = await prisma.userConnection.findFirst({
+          where: {
+            status: 'ACCEPTED',
+            OR: [
+              { requesterId: currentUserId, receiverId: userId },
+              { requesterId: userId, receiverId: currentUserId }
+            ]
+          }
+        });
+        isConnected = Boolean(connection);
+      }
+
+      const rawAncestors = await prisma.ancestor.findMany({
         where: { userId },
+        include: {
+          father: { select: { id: true, firstName: true, lastName: true } },
+          mother: { select: { id: true, firstName: true, lastName: true } },
+          spouse: { select: { id: true, firstName: true, lastName: true } }
+        },
         orderBy: { birthYear: 'asc' }
       });
+
+      const visibleRaw =
+        userId === currentUserId
+          ? rawAncestors
+          : isConnected
+          ? rawAncestors.filter(a => a.visibility !== 'PRIVATE')
+          : rawAncestors.filter(a => a.visibility === 'PUBLIC');
+
+      if (userId !== currentUserId && !isConnected && visibleRaw.length === 0) {
+        return res.status(403).json({ error: 'You are not connected with this user to view their family tree.' });
+      }
+
+      const visibleIds = new Set(visibleRaw.map(a => a.id));
+      const ancestors = visibleRaw.map(a => ({
+        ...a,
+        fatherId: a.fatherId && visibleIds.has(a.fatherId) ? a.fatherId : null,
+        motherId: a.motherId && visibleIds.has(a.motherId) ? a.motherId : null,
+        spouseId: a.spouseId && visibleIds.has(a.spouseId) ? a.spouseId : null,
+        father: a.father && visibleIds.has(a.father.id) ? a.father : null,
+        mother: a.mother && visibleIds.has(a.mother.id) ? a.mother : null,
+        spouse: a.spouse && visibleIds.has(a.spouse.id) ? a.spouse : null
+      }));
 
       // Calculate generation level (0 = root/youngest, 1 = parents, 2 = grandparents, etc.)
       // Build adjacency
@@ -151,6 +193,7 @@ export class AncestorController {
         deathPlace,
         bio,
         photoUrl,
+        visibility,
         fatherId,
         motherId,
         spouseId
@@ -159,6 +202,10 @@ export class AncestorController {
       if (!firstName || !lastName) {
         return res.status(400).json({ error: 'First name and last name are required.' });
       }
+
+      const validVisibility = ['PUBLIC', 'CONNECTIONS', 'PRIVATE'].includes(visibility)
+        ? visibility
+        : 'CONNECTIONS';
 
       const ancestor = await prisma.ancestor.create({
         data: {
@@ -173,6 +220,7 @@ export class AncestorController {
           deathPlace: deathPlace ? deathPlace.trim() : null,
           bio: bio || null,
           photoUrl: photoUrl || null,
+          visibility: validVisibility,
           fatherId: fatherId || null,
           motherId: motherId || null,
           spouseId: spouseId || null
@@ -218,10 +266,16 @@ export class AncestorController {
         deathPlace,
         bio,
         photoUrl,
+        visibility,
         fatherId,
         motherId,
         spouseId
       } = req.body;
+
+      const validVisibility =
+        visibility !== undefined && ['PUBLIC', 'CONNECTIONS', 'PRIVATE'].includes(visibility)
+          ? visibility
+          : existing.visibility;
 
       const updated = await prisma.ancestor.update({
         where: { id },
@@ -236,6 +290,7 @@ export class AncestorController {
           deathPlace: deathPlace !== undefined ? deathPlace : existing.deathPlace,
           bio: bio !== undefined ? bio : existing.bio,
           photoUrl: photoUrl !== undefined ? photoUrl : existing.photoUrl,
+          visibility: validVisibility,
           fatherId: fatherId !== undefined ? fatherId : existing.fatherId,
           motherId: motherId !== undefined ? motherId : existing.motherId,
           spouseId: spouseId !== undefined ? spouseId : existing.spouseId
@@ -265,12 +320,26 @@ export class AncestorController {
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
       const existing = await prisma.ancestor.findUnique({ where: { id } });
-      if (!existing || existing.userId !== userId) {
-        return res.status(404).json({ error: 'Ancestor not found or unauthorized' });
+      if (!existing) {
+        return res.status(404).json({ error: 'Ancestor not found' });
+      }
+      if (existing.userId !== userId) {
+        return res.status(403).json({ error: 'You can only delete members you created.' });
       }
 
-      await prisma.ancestor.delete({ where: { id } });
-      return res.json({ message: 'Ancestor removed successfully' });
+      // Clean up all links/relations referencing this member before deleting
+      await prisma.$transaction([
+        prisma.ancestor.updateMany({ where: { fatherId: id }, data: { fatherId: null } }),
+        prisma.ancestor.updateMany({ where: { motherId: id }, data: { motherId: null } }),
+        prisma.ancestor.updateMany({ where: { spouseId: id }, data: { spouseId: null } }),
+        prisma.user.updateMany({ where: { fatherId: id }, data: { fatherId: null } }),
+        prisma.user.updateMany({ where: { motherId: id }, data: { motherId: null } }),
+        prisma.user.updateMany({ where: { spouseId: id }, data: { spouseId: null } }),
+        prisma.relationshipRequest.deleteMany({ where: { targetNodeId: id } }),
+        prisma.ancestor.delete({ where: { id } })
+      ]);
+
+      return res.json({ message: 'Member and all related links removed successfully' });
     } catch (error) {
       console.error('Error deleting ancestor:', error);
       return res.status(500).json({ error: 'Failed to delete ancestor' });

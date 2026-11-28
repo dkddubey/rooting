@@ -1,0 +1,10 @@
+{
+  "debug.javascript.usePreview": false,
+  "debug.node.autoAttach": "disabled",
+  "typescript.preferences.importModuleSpecifier": "relative",
+  "editor.formatOnSave": true,
+  "files.exclude": {
+    "**/node_modules": true,
+    "**/dist": true
+  }
+}

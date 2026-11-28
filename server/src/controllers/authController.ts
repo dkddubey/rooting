@@ -10,17 +10,25 @@ export class AuthController {
    */
   public static async register(req: Request, res: Response) {
     try {
+      // 🔴 BREAKPOINT 1: Inspect incoming request payload
+      debugger;
       const { email, password, name, bio, originPlaces } = req.body;
 
+      // 🔴 BREAKPOINT 2: Validate required fields
+      debugger;
       if (!email || !password || !name) {
         return res.status(400).json({ error: 'Email, password, and name are required.' });
       }
 
+      // 🔴 BREAKPOINT 3: Check for duplicate email in DB
+      debugger;
       const existingUser = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
       if (existingUser) {
         return res.status(409).json({ error: 'A user with this email already exists.' });
       }
 
+      // 🔴 BREAKPOINT 4: Hashing password & creating user record
+      debugger;
       const passwordHash = await bcrypt.hash(password, 10);
       const user = await prisma.user.create({
         data: {
@@ -32,6 +40,8 @@ export class AuthController {
         }
       });
 
+      // 🔴 BREAKPOINT 5: Signing JWT & sending response
+      debugger;
       const token = jwt.sign(
         { userId: user.id, email: user.email },
         config.jwtSecret,
@@ -50,6 +60,8 @@ export class AuthController {
         }
       });
     } catch (error) {
+      // 🔴 BREAKPOINT 6: Catch block — inspect the actual error
+      debugger;
       console.error('Registration error:', error);
       return res.status(500).json({ error: 'Internal server error during registration.' });
     }
@@ -165,6 +177,9 @@ export class AuthController {
           bio: true,
           avatarUrl: true,
           originPlaces: true,
+          fatherId: true,
+          motherId: true,
+          spouseId: true,
           createdAt: true
         }
       });
@@ -188,7 +203,7 @@ export class AuthController {
       const userId = req.user?.userId;
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-      const { name, bio, originPlaces, avatarUrl } = req.body;
+      const { name, bio, originPlaces, avatarUrl, fatherId, motherId, spouseId } = req.body;
 
       const updated = await prisma.user.update({
         where: { id: userId },
@@ -196,7 +211,10 @@ export class AuthController {
           name: name ? name.trim() : undefined,
           bio: bio !== undefined ? bio.trim() : undefined,
           avatarUrl: avatarUrl !== undefined ? avatarUrl : undefined,
-          originPlaces: originPlaces ? JSON.stringify(originPlaces) : undefined
+          originPlaces: originPlaces ? JSON.stringify(originPlaces) : undefined,
+          fatherId: fatherId !== undefined ? fatherId : undefined,
+          motherId: motherId !== undefined ? motherId : undefined,
+          spouseId: spouseId !== undefined ? spouseId : undefined
         }
       });
 
@@ -207,6 +225,9 @@ export class AuthController {
         bio: updated.bio,
         avatarUrl: updated.avatarUrl,
         originPlaces: updated.originPlaces ? JSON.parse(updated.originPlaces) : [],
+        fatherId: updated.fatherId,
+        motherId: updated.motherId,
+        spouseId: updated.spouseId,
         createdAt: updated.createdAt
       });
     } catch (error) {
@@ -265,6 +286,20 @@ export class AuthController {
       });
     } catch (error) {
       return res.status(500).json({ error: 'Failed to switch demo user' });
+    }
+  }
+
+  /**
+   * Check if an email exists (for progressive login flow)
+   */
+  public static async checkEmail(req: Request, res: Response) {
+    try {
+      const { email } = req.body;
+      if (!email) return res.status(400).json({ error: 'Email is required.' });
+      const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
+      return res.json({ exists: !!user });
+    } catch (error) {
+      return res.status(500).json({ error: 'Failed to check email' });
     }
   }
 }

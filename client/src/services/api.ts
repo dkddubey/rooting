@@ -1,4 +1,4 @@
-import { User, Ancestor, AncestorMatchItem, UserConnectionItem, KinshipDetails } from '../types/index.js';
+import { User, Ancestor, AncestorMatchItem, UserConnectionItem, KinshipDetails, RelationshipRequestItem } from '../types/index.js';
 
 const API_BASE = '/api';
 
@@ -57,6 +57,15 @@ export const api = {
     return parseResponse(res, 'Registration failed');
   },
 
+  async checkEmail(email: string): Promise<{ exists: boolean }> {
+    const res = await fetch(`${API_BASE}/auth/check-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    return parseResponse(res, 'Failed to check email');
+  },
+
   async resetPassword(email: string, newPassword: string) {
     const res = await fetch(`${API_BASE}/auth/reset-password`, {
       method: 'POST',
@@ -71,7 +80,15 @@ export const api = {
     return parseResponse<User>(res, 'Failed to load user profile');
   },
 
-  async updateProfile(data: { name?: string; bio?: string; originPlaces?: string[]; avatarUrl?: string }): Promise<User> {
+  async updateProfile(data: {
+    name?: string;
+    bio?: string;
+    originPlaces?: string[];
+    avatarUrl?: string;
+    fatherId?: string | null;
+    motherId?: string | null;
+    spouseId?: string | null;
+  }): Promise<User> {
     const res = await fetch(`${API_BASE}/auth/profile`, {
       method: 'PUT',
       headers: getHeaders(),
@@ -186,11 +203,42 @@ export const api = {
     return parseResponse(res, 'Failed to respond to connection request');
   },
 
+  async deleteConnection(id: string) {
+    const res = await fetch(`${API_BASE}/connections/${id}`, {
+      method: 'DELETE',
+      headers: getHeaders()
+    });
+    return parseResponse(res, 'Failed to remove connection');
+  },
+
   async getKinship(otherUserId: string): Promise<KinshipDetails> {
     const res = await fetch(`${API_BASE}/connections/kinship/${otherUserId}`, {
       headers: getHeaders()
     });
     return parseResponse<KinshipDetails>(res, 'Failed to compute kinship');
+  },
+
+  async getRelationshipRequests(): Promise<RelationshipRequestItem[]> {
+    const res = await fetch(`${API_BASE}/connections/relationships`, { headers: getHeaders() });
+    return parseResponse<RelationshipRequestItem[]>(res, 'Failed to load relationship requests');
+  },
+
+  async sendRelationshipRequest(receiverId: string, role: 'SPOUSE' | 'FATHER' | 'MOTHER', targetNodeId?: string) {
+    const res = await fetch(`${API_BASE}/connections/relationships`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ receiverId, role, targetNodeId })
+    });
+    return parseResponse(res, 'Failed to send relationship request');
+  },
+
+  async respondRelationshipRequest(id: string, status: 'ACCEPTED' | 'REJECTED') {
+    const res = await fetch(`${API_BASE}/connections/relationships/${id}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify({ status })
+    });
+    return parseResponse(res, 'Failed to respond to relationship request');
   },
 
   // Seed Reset
