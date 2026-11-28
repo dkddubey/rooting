@@ -6,11 +6,11 @@ This guide covers how to run **Rooting** (Backend API, Web App, and React Native
 
 ## 1. Prerequisites & Initial Setup
 
-- **Node.js** `v18+` (tested on `v20.8.1`) and **npm** `v9+`
+- **Node.js** `v22.13+` LTS (required by Expo SDK 58 for `mobile/`; `server/` and `client/` also run on `v20+`) and **npm** `v9+`
 - For native mobile testing:
   - **iOS Simulator**: macOS with Xcode installed
   - **Android Emulator**: Android Studio with an AVD configured
-  - **Physical Device (Android / iOS)**: **Expo Go** app installed on your phone (same Wi-Fi network as your machine)
+  - **Physical Device (Android / iOS)**: **Expo Go (SDK 58)** app installed on your phone/tablet (same Wi-Fi network as your machine)
 
 ### Install Dependencies & Initialize Database
 
@@ -82,21 +82,23 @@ Choose your target from the Expo CLI menu (or pass the flag directly):
 |---|---|---|
 | **iOS Simulator** (macOS) | `npm run ios --prefix mobile` (or press `i`) | `http://localhost:4000/api` |
 | **Android Emulator** | `npm run android --prefix mobile` (or press `a`) | `http://10.0.2.2:4000/api` |
-| **Physical Phone (Expo Go)** | Scan QR code in Expo Go | `EXPO_PUBLIC_API_URL` (see below) |
+| **Physical Phone / Tablet (Expo Go 58)** | Scan QR code in Expo Go | Auto-detected LAN IP (`http://<LAN_IP>:4000/api`) or `EXPO_PUBLIC_API_URL` |
 | **Expo Web Preview** | `npm run web --prefix mobile` (or press `w`) | `http://localhost:4000/api` |
 
 #### Running on a Physical Android / iOS Device (Expo Go)
-A physical phone cannot reach `localhost` or `10.0.2.2` on your computer. Find your computer's LAN IP:
+When you scan the QR code in Expo Go on the same Wi-Fi network, [mobile/src/services/api.ts](file:///Users/deepakdubey/Projects/rooting/mobile/src/services/api.ts) automatically detects your computer's LAN IP from Expo (`Constants.expoConfig?.hostUri`) and connects to `http://<YOUR_LAN_IP>:4000/api` (including Socket.IO real-time notifications).
+
+If your network blocks auto-detection or you want to override the URL manually, find your computer's LAN IP:
 
 ```bash
 # macOS
 ipconfig getifaddr en0
 ```
 
-Then start Expo with `EXPO_PUBLIC_API_URL` set to your LAN IP:
+Then start Expo with `EXPO_PUBLIC_API_URL` and a clean cache:
 
 ```bash
-EXPO_PUBLIC_API_URL="http://192.168.1.50:4000/api" npm run dev:mobile
+EXPO_PUBLIC_API_URL="http://192.168.1.50:4000/api" npx expo start -c --prefix mobile
 ```
 
 Scan the QR code with:
@@ -147,11 +149,13 @@ curl -s -X POST http://127.0.0.1:4000/api/auth/register \
    - Add a **Father** or **Brother** member (unlinked: `Linked to application user: No`).
    - Register a second user account for Brother, connect both users as **Family**, then link the existing Brother member to Brother's user email (verify `Owner` stays the original user and no duplicate member is created).
 3. **Tree Navigation & Level Controls**:
-   - On Home / Family Tree, click **`Upper + / -`** and **`Lower + / -`** buttons to expand/collapse generations.
+   - On Home / Family Tree, click **`<`** (up) and **`>`** (down) controls to scroll/expand generations without limit.
    - Click any person in the tree to focus on their profile.
-4. **Connections (Family vs Friends) & Visibility**:
+4. **Connections (Family vs Friends), Edit Permissions & Notifications**:
    - Add a **Friend** connection → verify they appear under **Friends** and not in the family tree.
-   - Set a member's visibility to **Private** → verify connected family users cannot see that member when viewing your tree.
+   - Set a member's visibility to **Private** → verify connected family users cannot see or edit that member when viewing your tree.
+   - Toggle **Allow editing my non-private members** on an accepted connection → verify the authorized user sees the **Edit** button on `PUBLIC` and `CONNECTIONS` members (and `PRIVATE` members remain read-only/hidden).
+   - Send a connection or relationship request from Web → verify the Mobile notification bell badge and live banner appear in real time.
 5. **Delete Member & Connection**:
    - Delete a member you created → verify all parent/spouse links referencing that member are cleaned up.
 
@@ -193,5 +197,6 @@ For production deployments, serve `client/dist/` via Nginx, Vercel, or Netlify a
 |---|---|---|
 | `Prisma P1008` timeout on write | **DB Browser for SQLite** has `dev.db` locked | Close DB Browser (or click **Write/Revert Changes**) |
 | `Registration failed (HTTP 500)` via `localhost:5173` | Backend not running or proxy blocked | Ensure `dev:server` is running on port `4000` |
-| Physical phone can't reach API | `localhost` points to phone itself | Set `EXPO_PUBLIC_API_URL=http://<LAN_IP>:4000/api` |
+| Physical device gets `10.0.2.2:4000` error | Stale Metro cache or `EXPO_PUBLIC_API_URL` override | Run `npx expo start -c` in `mobile/` or set `EXPO_PUBLIC_API_URL=http://<LAN_IP>:4000/api` |
+| Expo Go SDK version mismatch | Phone has newer Expo Go than project | Ensure `mobile/` is on Expo SDK 58 (`npm run install:all` and `npx expo start -c`) |
 | VS Code shows stale `'member' does not exist` | Cached Prisma types in TS Server | Run **`Cmd+Shift+P` → `TypeScript: Restart TS Server`** |
