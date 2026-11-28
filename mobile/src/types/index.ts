@@ -39,6 +39,8 @@ export interface UserConnectionItem {
   kinshipTitle?: string | null;
   commonMemberId?: string | null;
   isRequester: boolean;
+  canEditOther?: boolean;
+  otherCanEditMe?: boolean;
   otherUser: { id: string; name: string; email: string; bio?: string };
   createdAt: string;
 }
@@ -54,4 +56,22 @@ export interface RelationshipRequestItem {
   requester: { id: string; name: string; email: string };
   receiver: { id: string; name: string; email: string };
   createdAt: string;
+}
+
+export interface KinshipPathItem {
+  id: string;
+  name: string;
+  relation: string;
+}
+
+export interface KinshipDetails {
+  kinshipRelationship: string;
+  commonMemberId: string | null;
+  commonMemberName: string | null;
+  commonMemberBirthYear: number | null;
+  depthUser1: number;
+  depthUser2: number;
+  totalDistance: number;
+  pathUser1: KinshipPathItem[];
+  pathUser2: KinshipPathItem[];
 }

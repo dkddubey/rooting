@@ -117,7 +117,7 @@ export const api = {
     return parseResponse<Member[]>(res, 'Failed to load family members');
   },
 
-  async getTreeGraph(userId?: string): Promise<{ nodes: Array<{ id: string; data: Member }>; edges: any[] }> {
+  async getTreeGraph(userId?: string): Promise<{ nodes: Array<{ id: string; data: Member }>; edges: any[]; canEditTree?: boolean }> {
     const url = userId ? `${API_BASE}/members/tree?userId=${userId}` : `${API_BASE}/members/tree`;
     const res = await fetch(url, { headers: getHeaders() });
     return parseResponse(res, 'Failed to load family tree');
@@ -210,6 +210,15 @@ export const api = {
       body: JSON.stringify({ status })
     });
     return parseResponse(res, 'Failed to respond to connection request');
+  },
+
+  async updateConnectionEditPermission(id: string, allowEdit: boolean): Promise<{ id: string; canEditOther: boolean; otherCanEditMe: boolean }> {
+    const res = await fetch(`${API_BASE}/connections/${id}/edit-permission`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify({ allowEdit })
+    });
+    return parseResponse(res, 'Failed to update edit permission');
   },
 
   async deleteConnection(id: string) {

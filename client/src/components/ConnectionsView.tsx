@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { UserConnectionItem, RelationshipRequestItem } from '../types/index.js';
-import { Users, UserPlus, GitMerge, Check, X, Clock, Heart, Trash2 } from 'lucide-react';
+import { Users, UserPlus, GitMerge, Check, X, Clock, Heart, Trash2, Pencil } from 'lucide-react';
 
 interface ConnectionsViewProps {
   connections: UserConnectionItem[];
@@ -8,6 +8,7 @@ interface ConnectionsViewProps {
   onInspectKinship: (otherUserId: string, otherUserName: string) => Promise<void>;
   onSendRequest: (receiverId: string, connectionType: 'FAMILY' | 'FRIEND') => Promise<void>;
   onDeleteConnection?: (id: string) => Promise<void>;
+  onToggleEditPermission?: (id: string, allowEdit: boolean) => Promise<void>;
   allUsers: Array<{ id: string; name: string; email: string; bio: string }>;
   currentUserId?: string;
   relationshipRequests?: RelationshipRequestItem[];
@@ -20,6 +21,7 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
   onInspectKinship,
   onSendRequest,
   onDeleteConnection,
+  onToggleEditPermission,
   allUsers,
   currentUserId,
   relationshipRequests = [],
@@ -153,6 +155,25 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                         {conn.otherUser.bio && (
                           <p className="text-xs text-slate-600 italic line-clamp-2">"{conn.otherUser.bio}"</p>
                         )}
+                        <div className="pt-2 border-t border-slate-100 space-y-2">
+                          {conn.canEditOther && (
+                            <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
+                              <Pencil className="w-3 h-3" />
+                              <span>You can edit their non-private members</span>
+                            </div>
+                          )}
+                          {onToggleEditPermission && (
+                            <label className="flex items-center justify-between gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                              <span>Allow editing my non-private members</span>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(conn.otherCanEditMe)}
+                                onChange={e => onToggleEditPermission(conn.id, e.target.checked)}
+                                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                              />
+                            </label>
+                          )}
+                        </div>
                         <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
                           {onDeleteConnection ? (
                             <button
@@ -205,6 +226,25 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                         {conn.otherUser.bio && (
                           <p className="text-xs text-slate-600 italic line-clamp-2">"{conn.otherUser.bio}"</p>
                         )}
+                        <div className="pt-2 border-t border-slate-100 space-y-2">
+                          {conn.canEditOther && (
+                            <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
+                              <Pencil className="w-3 h-3" />
+                              <span>You can edit their non-private members</span>
+                            </div>
+                          )}
+                          {onToggleEditPermission && (
+                            <label className="flex items-center justify-between gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                              <span>Allow editing my non-private members</span>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(conn.otherCanEditMe)}
+                                onChange={e => onToggleEditPermission(conn.id, e.target.checked)}
+                                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                              />
+                            </label>
+                          )}
+                        </div>
                         {onDeleteConnection && (
                           <div className="pt-2 border-t border-slate-100 flex justify-end">
                             <button

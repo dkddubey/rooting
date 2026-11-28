@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.js';
 import { api } from '../services/api.js';
 import { Member, UserConnectionItem } from '../types/index.js';
@@ -24,7 +24,7 @@ interface HomePageProps {
   members: Member[];
   connections: UserConnectionItem[];
   onOpenAddMember: () => void;
-  onEditMember: (m: Member) => void;
+  onEditMember: (m: Member, treeMembers?: Member[]) => void;
   onDeleteMember: (id: string) => Promise<void>;
   onDeleteConnection: (id: string) => Promise<void>;
   onDataUpdated: () => Promise<void>;
@@ -50,6 +50,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     id: string;
     name: string;
     members: Member[];
+    canEditTree?: boolean;
   } | null>(null);
   const [loadingConnection, setLoadingConnection] = useState(false);
   const [connectionError, setConnectionError] = useState('');
@@ -80,7 +81,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       setViewingConnection({
         id: conn.otherUser.id,
         name: conn.otherUser.name,
-        members: connMembers
+        members: connMembers,
+        canEditTree: Boolean(graph.canEditTree)
       });
       const targetSelf = connMembers.find(m => m.linkedUserId === conn.otherUser.id);
       setSelectedMember(targetSelf || connMembers[0] || null);
@@ -96,6 +98,21 @@ export const HomePage: React.FC<HomePageProps> = ({
     setSelectedMember(null);
     setConnectionError('');
   };
+
+  useEffect(() => {
+    if (!viewingConnection) return;
+    let active = true;
+    api.getTreeGraph(viewingConnection.id).then(graph => {
+      if (!active) return;
+      const connMembers = (graph.nodes || []).map(n => n.data);
+      setViewingConnection(prev =>
+        prev && prev.id === viewingConnection.id
+          ? { ...prev, members: connMembers, canEditTree: Boolean(graph.canEditTree) }
+          : prev
+      );
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [members, connections]);
 
   const handleLinkUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,10 +151,10 @@ export const HomePage: React.FC<HomePageProps> = ({
     'bg-gray-100 text-gray-700 border-gray-200';
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-6">
-      <div className="flex flex-col md:flex-row gap-5">
+    <div className="max-w-6xl mx-auto px-3 md:px-4 py-3 md:py-6 h-[calc(100dvh-7.25rem)] md:h-auto overflow-hidden md:overflow-visible">
+      <div className="flex flex-col md:flex-row gap-3 md:gap-5 h-full md:h-auto">
         {/* LEFT PANEL — Connections (Family & Friends) + Collapsible Members */}
-        <aside className="w-full md:w-72 shrink-0 space-y-4">
+        <aside className="hidden md:block w-72 shrink-0 space-y-4">
           {/* User profile card */}
           <div className="bg-white rounded-xl border border-gray-200 p-4 text-center shadow-sm">
             <div className="w-14 h-14 rounded-full bg-blue-600 text-white flex items-center justify-center text-xl font-bold mx-auto mb-2">
@@ -316,7 +333,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </aside>
 
         {/* MIDDLE PANEL — Member Details + Branching Tree */}
-        <main className="flex-1 min-w-0 space-y-5">
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col gap-3 md:gap-5">
           {isViewingOther && (
             <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex items-center justify-between">
               <span className="text-xs font-medium text-blue-900">
@@ -334,24 +351,24 @@ export const HomePage: React.FC<HomePageProps> = ({
           {displayMember ? (
             <>
               {/* Member Profile Card */}
-              <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                <div className={`h-20 ${isMale(displayMember) ? 'bg-gradient-to-r from-blue-400 to-blue-600' : isFemale(displayMember) ? 'bg-gradient-to-r from-rose-400 to-rose-600' : 'bg-gradient-to-r from-green-500 to-green-700'}`} />
-                <div className="px-6 pb-5">
-                  <div className="flex items-end space-x-4 -mt-8 mb-4">
-                    <div className={`w-16 h-16 rounded-full border-4 border-white shadow-md flex items-center justify-center text-xl font-bold ${
+              <div className="shrink-0 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className={`h-2 md:h-20 ${isMale(displayMember) ? 'bg-gradient-to-r from-blue-400 to-blue-600' : isFemale(displayMember) ? 'bg-gradient-to-r from-rose-400 to-rose-600' : 'bg-gradient-to-r from-green-500 to-green-700'}`} />
+                <div className="px-4 pb-3.5 md:px-6 md:pb-5">
+                  <div className="flex items-center md:items-end space-x-3 md:space-x-4 mt-3 md:-mt-8 mb-2.5 md:mb-4">
+                    <div className={`w-11 h-11 md:w-16 md:h-16 rounded-full border-2 md:border-4 border-white shadow-md flex items-center justify-center text-sm md:text-xl font-bold shrink-0 ${
                       isMale(displayMember) ? 'bg-blue-600 text-white' :
                       isFemale(displayMember) ? 'bg-rose-500 text-white' :
                       'bg-green-700 text-white'
                     }`}>
                       {displayMember.firstName[0]}{displayMember.lastName?.[0] || ''}
                     </div>
-                    <div className="pb-1">
-                      <h2 className="text-xl font-bold text-gray-900">
+                    <div className="min-w-0 flex-1 md:pb-1">
+                      <h2 className="text-base md:text-xl font-bold text-gray-900 truncate">
                         {displayMember.firstName} {displayMember.lastName}
-                        {displayMember.maidenName && <span className="text-sm font-normal text-gray-500 ml-1">(née {displayMember.maidenName})</span>}
+                        {displayMember.maidenName && <span className="text-xs md:text-sm font-normal text-gray-500 ml-1">(née {displayMember.maidenName})</span>}
                       </h2>
                       <div className="flex items-center space-x-2">
-                        <p className="text-sm text-gray-500">{relationLabel(displayMember)}</p>
+                        <p className="text-xs md:text-sm text-gray-500">{relationLabel(displayMember)}</p>
                         {!isViewingOther && (
                           <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-600">
                             {displayMember.visibility === 'PRIVATE' ? (
@@ -374,15 +391,16 @@ export const HomePage: React.FC<HomePageProps> = ({
                         )}
                       </div>
                     </div>
-                    {!isViewingOther && displayMember.ownerUserId === user?.id && (
+                    {((!isViewingOther && displayMember.ownerUserId === user?.id) ||
+                      (isViewingOther && viewingConnection?.canEditTree && displayMember.visibility !== 'PRIVATE')) && (
                       <div className="ml-auto flex items-center space-x-3">
                         <button
-                          onClick={() => onEditMember(displayMember)}
+                          onClick={() => onEditMember(displayMember, activeMembers)}
                           className="text-xs text-blue-600 hover:underline font-medium"
                         >
                           Edit
                         </button>
-                        {displayMember.linkedUserId !== user?.id && (
+                        {!isViewingOther && displayMember.linkedUserId !== user?.id && (
                           <button
                             onClick={async () => {
                               await onDeleteMember(displayMember.id);
@@ -401,7 +419,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs md:text-sm">
                     {(displayMember.birthYear || displayMember.deathYear) && (
                       <div className="flex items-center space-x-2 text-gray-600">
                         <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
@@ -419,7 +437,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </div>
 
                   {/* Linked User status (no internal IDs exposed) */}
-                  <div className="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="mt-2.5 pt-2.5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center space-x-1.5 text-gray-600">
                       <Link2 className="w-3.5 h-3.5 text-gray-400" />
                       <span>
@@ -469,7 +487,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                   {/* Immediate Parents / Spouse + Single Add Member Button */}
                   <div className="mt-4 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="hidden md:flex flex-wrap items-center gap-2">
                       {displayMember.father && (
                         <button
                           onClick={() => setSelectedMember(memberMap.get(displayMember.fatherId!) || null)}
@@ -513,9 +531,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
               </div>
 
-              {/* Branching Family Tree View (2 levels up & 2 levels below) */}
-              <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-                <div className="flex items-center justify-between mb-3">
+              {/* Branching Family Tree View */}
+              <div className="flex-1 min-h-0 flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm p-3.5 md:p-5">
+                <div className="shrink-0 flex items-center justify-between mb-2 md:mb-3">
                   <h3 className="font-semibold text-gray-900 text-sm flex items-center space-x-2">
                     <TreePine className="w-4 h-4 text-green-600" />
                     <span>Family Tree</span>

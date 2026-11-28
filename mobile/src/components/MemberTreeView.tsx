@@ -1,11 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Member } from '../types';
 
 interface MemberTreeViewProps {
   members: Member[];
   selectedMember: Member;
   onSelect: (member: Member) => void;
+}
+
+interface TierItem {
+  member: Member;
+  role: string;
 }
 
 export const MemberTreeView: React.FC<MemberTreeViewProps> = ({
@@ -16,18 +22,114 @@ export const MemberTreeView: React.FC<MemberTreeViewProps> = ({
   const [upLevels, setUpLevels] = useState(2);
   const [downLevels, setDownLevels] = useState(2);
 
-  const memberMap = new Map(members.map(m => [m.id, m]));
-  const getChildrenOf = (id: string) =>
-    members.filter(m => m.fatherId === id || m.motherId === id);
+  const memberMap = useMemo(() => new Map(members.map(m => [m.id, m])), [members]);
 
-  const father = selectedMember.fatherId ? memberMap.get(selectedMember.fatherId) : undefined;
-  const mother = selectedMember.motherId ? memberMap.get(selectedMember.motherId) : undefined;
-  const spouse = selectedMember.spouseId ? memberMap.get(selectedMember.spouseId) : undefined;
-  const children = getChildrenOf(selectedMember.id);
+  const { upperTiers, spouse, lowerTiers, hasMoreUp, hasMoreDown } = useMemo(() => {
+    const getChildrenOf = (id: string) =>
+      members.filter(m => m.fatherId === id || m.motherId === id);
 
-  if (!father && !mother && !spouse && children.length === 0) {
+    // Build upper tiers: level 1 = Parents, level 2 = Grandparents, ...
+    const up: Array<{ label: string; items: TierItem[] }> = [];
+    const visitedUp = new Set<string>([selectedMember.id]);
+    let currentUp: Member[] = [selectedMember];
+
+    for (let lvl = 1; lvl <= upLevels; lvl++) {
+      const nextItems: TierItem[] = [];
+      const nextQueue: Member[] = [];
+
+      for (const person of currentUp) {
+        if (person.fatherId && !visitedUp.has(person.fatherId)) {
+          const f = memberMap.get(person.fatherId);
+          if (f) {
+            visitedUp.add(f.id);
+            nextQueue.push(f);
+            nextItems.push({
+              member: f,
+              role: lvl === 1 ? 'Father' : lvl === 2 ? 'Grandfather' : 'Ancestor'
+            });
+          }
+        }
+        if (person.motherId && !visitedUp.has(person.motherId)) {
+          const m = memberMap.get(person.motherId);
+          if (m) {
+            visitedUp.add(m.id);
+            nextQueue.push(m);
+            nextItems.push({
+              member: m,
+              role: lvl === 1 ? 'Mother' : lvl === 2 ? 'Grandmother' : 'Ancestor'
+            });
+          }
+        }
+      }
+
+      if (nextItems.length === 0) break;
+      const tierLabel =
+        lvl === 1 ? 'Parents' : lvl === 2 ? 'Grandparents' : `Generation +${lvl}`;
+      up.unshift({ label: tierLabel, items: nextItems });
+      currentUp = nextQueue;
+    }
+
+    const sp = selectedMember.spouseId ? memberMap.get(selectedMember.spouseId) : undefined;
+
+    // Build lower tiers: level 1 = Children, level 2 = Grandchildren, ...
+    const down: Array<{ label: string; items: TierItem[] }> = [];
+    const visitedDown = new Set<string>([selectedMember.id]);
+    let currentDown: Member[] = [selectedMember];
+
+    for (let lvl = 1; lvl <= downLevels; lvl++) {
+      const nextItems: TierItem[] = [];
+      const nextQueue: Member[] = [];
+
+      for (const person of currentDown) {
+        for (const child of getChildrenOf(person.id)) {
+          if (!visitedDown.has(child.id)) {
+            visitedDown.add(child.id);
+            nextQueue.push(child);
+            const role =
+              lvl === 1
+                ? child.gender === 'female'
+                  ? 'Daughter'
+                  : child.gender === 'male'
+                  ? 'Son'
+                  : 'Child'
+                : lvl === 2
+                ? child.gender === 'female'
+                  ? 'Granddaughter'
+                  : child.gender === 'male'
+                  ? 'Grandson'
+                  : 'Grandchild'
+                : 'Descendant';
+            nextItems.push({ member: child, role });
+          }
+        }
+      }
+
+      if (nextItems.length === 0) break;
+      const tierLabel =
+        lvl === 1 ? 'Children' : lvl === 2 ? 'Grandchildren' : `Generation -${lvl}`;
+      down.push({ label: tierLabel, items: nextItems });
+      currentDown = nextQueue;
+    }
+
+    const moreUp = currentUp.some(
+      p =>
+        (p.fatherId && !visitedUp.has(p.fatherId) && memberMap.has(p.fatherId)) ||
+        (p.motherId && !visitedUp.has(p.motherId) && memberMap.has(p.motherId))
+    );
+
+    const moreDown = currentDown.some(p =>
+      getChildrenOf(p.id).some(c => !visitedDown.has(c.id))
+    );
+
+    return { upperTiers: up, spouse: sp, lowerTiers: down, hasMoreUp: moreUp, hasMoreDown: moreDown };
+  }, [members, memberMap, selectedMember, upLevels, downLevels]);
+
+  const hasAny = upperTiers.length > 0 || Boolean(spouse) || lowerTiers.length > 0;
+
+  if (!hasAny) {
     return (
       <View style={styles.emptyBox}>
+        <Ionicons name="git-network-outline" size={28} color="#94a3b8" />
         <Text style={styles.emptyText}>
           No parents, spouse, or children linked to {selectedMember.firstName} yet.
         </Text>
@@ -36,163 +138,99 @@ export const MemberTreeView: React.FC<MemberTreeViewProps> = ({
   }
 
   return (
-    <View>
-      <View style={styles.controlsRow}>
-        <View style={styles.controlPill}>
-          <Text style={styles.controlLabel}>Upper</Text>
-          <TouchableOpacity onPress={() => setUpLevels(v => Math.max(0, v - 1))} style={styles.stepBtn}>
-            <Text style={styles.stepText}>-</Text>
-          </TouchableOpacity>
-          <Text style={styles.levelVal}>{upLevels}</Text>
-          <TouchableOpacity onPress={() => setUpLevels(v => Math.min(6, v + 1))} style={styles.stepBtn}>
-            <Text style={styles.stepText}>+</Text>
-          </TouchableOpacity>
-        </View>
+    <View style={styles.wrapper}>
+      {hasMoreUp && (
+        <TouchableOpacity
+          onPress={() => setUpLevels(v => v + 1)}
+          style={styles.arrowBtn}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.arrowText, { transform: [{ rotate: '-90deg' }] }]}>&gt;</Text>
+        </TouchableOpacity>
+      )}
 
-        <View style={styles.controlPill}>
-          <Text style={styles.controlLabel}>Lower</Text>
-          <TouchableOpacity onPress={() => setDownLevels(v => Math.max(0, v - 1))} style={styles.stepBtn}>
-            <Text style={styles.stepText}>-</Text>
-          </TouchableOpacity>
-          <Text style={styles.levelVal}>{downLevels}</Text>
-          <TouchableOpacity onPress={() => setDownLevels(v => Math.min(6, v + 1))} style={styles.stepBtn}>
-            <Text style={styles.stepText}>+</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <ScrollView
+        style={styles.treeSurface}
+        contentContainerStyle={styles.treeSurfaceContent}
+        showsVerticalScrollIndicator={true}
+      >
+        {/* Upper Tiers */}
+        {upperTiers.map(tier => (
+          <View key={tier.label} style={styles.tierBlock}>
+            <Text style={styles.tierLabel}>{tier.label}</Text>
+            <View style={styles.tierWrap}>
+              {tier.items.map(item => (
+                <NodeCard
+                  key={item.member.id}
+                  person={item.member}
+                  role={item.role}
+                  selectedId={selectedMember.id}
+                  onSelect={onSelect}
+                />
+              ))}
+            </View>
+            <View style={styles.connector}>
+              <View style={styles.vLine} />
+              <Ionicons name="chevron-down" size={12} color="#94a3b8" />
+            </View>
+          </View>
+        ))}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <View style={styles.treeContainer}>
-          <UpperBranch
-            person={selectedMember}
-            remaining={upLevels}
-            memberMap={memberMap}
-            selectedId={selectedMember.id}
-            onSelect={onSelect}
-          />
-
-          <View style={styles.rowCenter}>
-            <NodeCard person={selectedMember} role="Selected" selectedId={selectedMember.id} onSelect={onSelect} />
+        {/* Current Selected Member (+ Spouse) */}
+        <View style={styles.tierBlock}>
+          <View style={styles.tierWrap}>
+            <NodeCard
+              person={selectedMember}
+              role="Selected"
+              selectedId={selectedMember.id}
+              onSelect={onSelect}
+            />
             {spouse && (
-              <>
-                <View style={[styles.hLine, { backgroundColor: '#fda4af' }]} />
-                <NodeCard person={spouse} role="Spouse" selectedId={selectedMember.id} onSelect={onSelect} />
-              </>
+              <NodeCard
+                person={spouse}
+                role="Spouse"
+                selectedId={selectedMember.id}
+                onSelect={onSelect}
+              />
             )}
           </View>
-
-          <LowerBranch
-            person={selectedMember}
-            remaining={downLevels}
-            depth={1}
-            getChildrenOf={getChildrenOf}
-            selectedId={selectedMember.id}
-            onSelect={onSelect}
-          />
         </View>
+
+        {/* Lower Tiers */}
+        {lowerTiers.map(tier => (
+          <View key={tier.label} style={styles.tierBlock}>
+            <View style={styles.connector}>
+              <View style={styles.vLine} />
+              <Ionicons name="chevron-down" size={12} color="#94a3b8" />
+            </View>
+            <Text style={styles.tierLabel}>{tier.label}</Text>
+            <View style={styles.tierWrap}>
+              {tier.items.map(item => (
+                <NodeCard
+                  key={item.member.id}
+                  person={item.member}
+                  role={item.role}
+                  selectedId={selectedMember.id}
+                  onSelect={onSelect}
+                />
+              ))}
+            </View>
+          </View>
+        ))}
       </ScrollView>
+
+      {hasMoreDown && (
+        <TouchableOpacity
+          onPress={() => setDownLevels(v => v + 1)}
+          style={styles.arrowBtn}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.arrowText, { transform: [{ rotate: '90deg' }] }]}>&gt;</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 };
-
-function UpperBranch({
-  person,
-  remaining,
-  memberMap,
-  selectedId,
-  onSelect,
-  visited = new Set()
-}: {
-  person: Member;
-  remaining: number;
-  memberMap: Map<string, Member>;
-  selectedId: string;
-  onSelect: (m: Member) => void;
-  visited?: Set<string>;
-}) {
-  if (remaining <= 0) return null;
-  const father = person.fatherId && !visited.has(person.fatherId) ? memberMap.get(person.fatherId) : undefined;
-  const mother = person.motherId && !visited.has(person.motherId) ? memberMap.get(person.motherId) : undefined;
-  if (!father && !mother) return null;
-
-  const nextVisited = new Set(visited);
-  if (father) nextVisited.add(father.id);
-  if (mother) nextVisited.add(mother.id);
-
-  return (
-    <View style={styles.colCenter}>
-      <View style={styles.rowEnd}>
-        {father && (
-          <View style={styles.colCenter}>
-            <UpperBranch person={father} remaining={remaining - 1} memberMap={memberMap} selectedId={selectedId} onSelect={onSelect} visited={nextVisited} />
-            <NodeCard person={father} role="Father" selectedId={selectedId} onSelect={onSelect} />
-          </View>
-        )}
-        {father && mother && <View style={styles.hLine} />}
-        {mother && (
-          <View style={styles.colCenter}>
-            <UpperBranch person={mother} remaining={remaining - 1} memberMap={memberMap} selectedId={selectedId} onSelect={onSelect} visited={nextVisited} />
-            <NodeCard person={mother} role="Mother" selectedId={selectedId} onSelect={onSelect} />
-          </View>
-        )}
-      </View>
-      <View style={styles.vLine} />
-    </View>
-  );
-}
-
-function LowerBranch({
-  person,
-  remaining,
-  depth,
-  getChildrenOf,
-  selectedId,
-  onSelect,
-  visited = new Set()
-}: {
-  person: Member;
-  remaining: number;
-  depth: number;
-  getChildrenOf: (id: string) => Member[];
-  selectedId: string;
-  onSelect: (m: Member) => void;
-  visited?: Set<string>;
-}) {
-  if (remaining <= 0) return null;
-  const children = getChildrenOf(person.id).filter(c => !visited.has(c.id));
-  if (children.length === 0) return null;
-
-  const nextVisited = new Set(visited);
-  children.forEach(c => nextVisited.add(c.id));
-
-  const roleFor = (c: Member) => {
-    if (depth === 1) return c.gender === 'female' ? 'Daughter' : c.gender === 'male' ? 'Son' : 'Child';
-    if (depth === 2) return c.gender === 'female' ? 'Granddaughter' : c.gender === 'male' ? 'Grandson' : 'Grandchild';
-    return 'Descendant';
-  };
-
-  return (
-    <View style={styles.colCenter}>
-      <View style={styles.vLine} />
-      <View style={styles.rowStart}>
-        {children.map(child => (
-          <View key={child.id} style={[styles.colCenter, { marginHorizontal: 6 }]}>
-            <NodeCard person={child} role={roleFor(child)} selectedId={selectedId} onSelect={onSelect} />
-            <LowerBranch
-              person={child}
-              remaining={remaining - 1}
-              depth={depth + 1}
-              getChildrenOf={getChildrenOf}
-              selectedId={selectedId}
-              onSelect={onSelect}
-              visited={nextVisited}
-            />
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
 
 function NodeCard({
   person,
@@ -206,72 +244,117 @@ function NodeCard({
   onSelect: (m: Member) => void;
 }) {
   const isSelected = person.id === selectedId;
+  const initials = `${person.firstName?.[0] || ''}${person.lastName?.[0] || ''}`.toUpperCase();
+  const isMale = person.gender === 'male';
+  const isFemale = person.gender === 'female';
+
+  const avatarBg = isSelected
+    ? 'rgba(255,255,255,0.22)'
+    : isMale
+    ? '#dbeafe'
+    : isFemale
+    ? '#ffe4e6'
+    : '#f1f5f9';
+  const avatarText = isSelected ? '#ffffff' : isMale ? '#1d4ed8' : isFemale ? '#be123c' : '#334155';
+
   return (
     <TouchableOpacity
       onPress={() => onSelect(person)}
       style={[styles.node, isSelected ? styles.nodeSelected : styles.nodeDefault]}
-      activeOpacity={0.8}
+      activeOpacity={0.85}
     >
-      <Text style={[styles.roleText, isSelected && styles.roleTextSelected]}>{role.toUpperCase()}</Text>
-      <Text style={[styles.nameText, isSelected && styles.nameTextSelected]} numberOfLines={1}>
-        {person.firstName} {person.lastName}
-      </Text>
-      {person.birthYear ? (
-        <Text style={[styles.yearText, isSelected && styles.roleTextSelected]}>b. {person.birthYear}</Text>
-      ) : null}
+      <View style={[styles.avatar, { backgroundColor: avatarBg }]}>
+        <Text style={[styles.avatarText, { color: avatarText }]}>{initials}</Text>
+      </View>
+      <View style={styles.nodeBody}>
+        <Text style={[styles.roleText, isSelected && styles.roleTextSelected]}>{role.toUpperCase()}</Text>
+        <Text style={[styles.nameText, isSelected && styles.nameTextSelected]} numberOfLines={1}>
+          {person.firstName} {person.lastName}
+        </Text>
+        {person.birthYear ? (
+          <Text style={[styles.yearText, isSelected && styles.roleTextSelected]}>b. {person.birthYear}</Text>
+        ) : null}
+      </View>
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  controlsRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginBottom: 8 },
-  controlPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4
-  },
-  controlLabel: { fontSize: 11, fontWeight: '600', color: '#475569' },
-  stepBtn: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    backgroundColor: '#ffffff',
+  wrapper: { flex: 1 },
+  arrowBtn: {
+    alignSelf: 'center',
+    width: 36,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#f1f5f9',
     borderWidth: 1,
     borderColor: '#cbd5e1',
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    marginVertical: 4
   },
-  stepText: { fontSize: 13, fontWeight: '700', color: '#334155' },
-  levelVal: { fontSize: 12, fontWeight: '700', color: '#0f172a', minWidth: 14, textAlign: 'center' },
-  scrollContent: { paddingVertical: 8, paddingHorizontal: 4, flexGrow: 1, justifyContent: 'center' },
-  treeContainer: { alignItems: 'center' },
-  rowCenter: { flexDirection: 'row', alignItems: 'center' },
-  rowStart: { flexDirection: 'row', alignItems: 'flex-start' },
-  rowEnd: { flexDirection: 'row', alignItems: 'flex-end' },
-  colCenter: { alignItems: 'center' },
-  hLine: { width: 16, height: 2, backgroundColor: '#cbd5e1' },
-  vLine: { width: 2, height: 18, backgroundColor: '#cbd5e1' },
+  arrowText: { fontSize: 15, fontWeight: '700', color: '#475569', lineHeight: 18 },
+  treeSurface: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#f1f5f9'
+  },
+  treeSurfaceContent: {
+    padding: 12,
+    alignItems: 'center'
+  },
+  tierBlock: { width: '100%', alignItems: 'center' },
+  tierLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748b',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: 6
+  },
+  tierWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    width: '100%'
+  },
+  connector: { alignItems: 'center', marginVertical: 4 },
+  vLine: { width: 2, height: 12, backgroundColor: '#cbd5e1' },
   node: {
-    minWidth: 130,
-    maxWidth: 165,
-    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: '47%',
+    minWidth: 138,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 12,
-    borderWidth: 1
+    borderWidth: 1,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1
   },
   nodeDefault: { backgroundColor: '#ffffff', borderColor: '#e2e8f0' },
-  nodeSelected: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
+  nodeSelected: { backgroundColor: '#2563eb', borderColor: '#1d4ed8' },
+  avatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  avatarText: { fontSize: 11, fontWeight: '700' },
+  nodeBody: { flex: 1 },
   roleText: { fontSize: 9, fontWeight: '700', color: '#94a3b8' },
   roleTextSelected: { color: '#dbeafe' },
-  nameText: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginTop: 1 },
+  nameText: { fontSize: 12.5, fontWeight: '700', color: '#0f172a', marginTop: 1 },
   nameTextSelected: { color: '#ffffff' },
   yearText: { fontSize: 10, color: '#64748b', marginTop: 1 },
-  emptyBox: { paddingVertical: 20, alignItems: 'center' },
-  emptyText: { fontSize: 12, color: '#64748b', textAlign: 'center' }
+  emptyBox: { paddingVertical: 24, alignItems: 'center', gap: 8 },
+  emptyText: { fontSize: 12.5, color: '#64748b', textAlign: 'center', paddingHorizontal: 12 }
 });

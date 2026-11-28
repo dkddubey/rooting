@@ -68,6 +68,8 @@ export interface UserConnectionItem {
   kinshipTitle?: string | null;
   commonMemberId?: string | null;
   isRequester: boolean;
+  canEditOther?: boolean;
+  otherCanEditMe?: boolean;
   otherUser: { id: string; name: string; email: string; bio?: string };
   createdAt: string;
 }

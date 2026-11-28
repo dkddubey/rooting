@@ -9,6 +9,7 @@ router.use(authMiddleware);
 router.get('/', ConnectionController.getMyConnections);
 router.post('/request', ConnectionController.sendRequest);
 router.put('/respond/:id', ConnectionController.respondRequest);
+router.put('/:id/edit-permission', ConnectionController.updateEditPermission);
 router.delete('/:id', ConnectionController.deleteConnection);
 router.get('/kinship/:otherUserId', ConnectionController.getKinshipWithUser);
 

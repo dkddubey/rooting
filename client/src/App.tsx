@@ -28,6 +28,7 @@ export default function App() {
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
+  const [editingTreeMembers, setEditingTreeMembers] = useState<Member[] | null>(null);
   const [initialParent, setInitialParent] = useState<Member | null>(null);
   const [selectedMatch] = useState<MemberMatchItem | null>(null);
   const [isMatchModalOpen, setIsMatchModalOpen] = useState(false);
@@ -67,6 +68,7 @@ export default function App() {
     }
     await loadData();
     setEditingMember(null);
+    setEditingTreeMembers(null);
     setInitialParent(null);
   };
 
@@ -76,8 +78,9 @@ export default function App() {
     await loadData();
   };
 
-  const handleEditMember = (member: Member) => {
+  const handleEditMember = (member: Member, treeMembers?: Member[]) => {
     setEditingMember(member);
+    setEditingTreeMembers(treeMembers || null);
     setInitialParent(null);
     setIsAddModalOpen(true);
   };
@@ -128,6 +131,11 @@ export default function App() {
   const handleDeleteConnection = async (id: string) => {
     if (!confirm('Remove this connection?')) return;
     await api.deleteConnection(id);
+    await loadData();
+  };
+
+  const handleToggleEditPermission = async (id: string, allowEdit: boolean) => {
+    await api.updateConnectionEditPermission(id, allowEdit);
     await loadData();
   };
 
@@ -199,6 +207,7 @@ export default function App() {
               onInspectKinship={handleInspectKinship}
               onSendRequest={handleSendConnectionRequest}
               onDeleteConnection={handleDeleteConnection}
+              onToggleEditPermission={handleToggleEditPermission}
               allUsers={allUsers}
               currentUserId={user?.id}
               relationshipRequests={relationshipRequests}
@@ -219,9 +228,9 @@ export default function App() {
 
       <AddMemberModal
         isOpen={isAddModalOpen}
-        onClose={() => { setIsAddModalOpen(false); setEditingMember(null); setInitialParent(null); }}
+        onClose={() => { setIsAddModalOpen(false); setEditingMember(null); setEditingTreeMembers(null); setInitialParent(null); }}
         onSave={handleSaveMember}
-        existingMembers={members}
+        existingMembers={editingTreeMembers || members}
         editingMember={editingMember}
         initialParent={initialParent}
         connections={connections}

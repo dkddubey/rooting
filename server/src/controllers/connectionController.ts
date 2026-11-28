@@ -34,6 +34,8 @@ export class ConnectionController {
           kinshipTitle: c.kinshipTitle,
           commonMemberId: c.commonMemberId,
           isRequester,
+          canEditOther: isRequester ? c.requesterCanEdit : c.receiverCanEdit,
+          otherCanEditMe: isRequester ? c.receiverCanEdit : c.requesterCanEdit,
           otherUser,
           createdAt: c.createdAt
         };
@@ -166,6 +168,51 @@ export class ConnectionController {
     } catch (error) {
       console.error('Error responding to connection request:', error);
       return res.status(500).json({ error: 'Failed to respond to connection request' });
+    }
+  }
+
+  /**
+   * Authorize or revoke edit permission for a connected user to edit non-private members
+   */
+  public static async updateEditPermission(req: AuthenticatedRequest, res: Response) {
+    try {
+      const userId = req.user?.userId;
+      const { id } = req.params;
+      const { allowEdit } = req.body;
+
+      if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+      if (typeof allowEdit !== 'boolean') {
+        return res.status(400).json({ error: 'allowEdit must be a boolean.' });
+      }
+
+      const connection = await prisma.connection.findUnique({
+        where: { id }
+      });
+
+      if (!connection || (connection.requesterId !== userId && connection.receiverId !== userId)) {
+        return res.status(404).json({ error: 'Connection not found or unauthorized' });
+      }
+
+      if (connection.status !== 'ACCEPTED') {
+        return res.status(400).json({ error: 'Edit permission can only be updated for accepted connections.' });
+      }
+
+      const isRequester = connection.requesterId === userId;
+      const updated = await prisma.connection.update({
+        where: { id },
+        data: isRequester
+          ? { receiverCanEdit: allowEdit }
+          : { requesterCanEdit: allowEdit }
+      });
+
+      return res.json({
+        id: updated.id,
+        canEditOther: isRequester ? updated.requesterCanEdit : updated.receiverCanEdit,
+        otherCanEditMe: isRequester ? updated.receiverCanEdit : updated.requesterCanEdit
+      });
+    } catch (error) {
+      console.error('Error updating connection edit permission:', error);
+      return res.status(500).json({ error: 'Failed to update edit permission' });
     }
   }
 

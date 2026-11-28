@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { Member, UserConnectionItem } from '../types';
 import { mobileApi } from '../services/api';
@@ -10,17 +11,19 @@ interface HomeScreenProps {
   connections: UserConnectionItem[];
   onRefresh: () => Promise<void>;
   onOpenAddMember: () => void;
+  onEditMember: (member: Member) => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   members,
   connections,
   onRefresh,
-  onOpenAddMember
+  onOpenAddMember,
+  onEditMember
 }) => {
   const { user } = useAuth();
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
-  const [viewingConn, setViewingConn] = useState<{ id: string; name: string; members: Member[] } | null>(null);
+  const [viewingConn, setViewingConn] = useState<{ id: string; name: string; members: Member[]; canEditTree?: boolean } | null>(null);
   const [linkEmail, setLinkEmail] = useState('');
   const [showLinkInput, setShowLinkInput] = useState(false);
 
@@ -39,13 +42,33 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     try {
       const graph = await mobileApi.getTreeGraph(conn.otherUser.id);
       const connMembers = (graph.nodes || []).map(n => n.data);
-      setViewingConn({ id: conn.otherUser.id, name: conn.otherUser.name, members: connMembers });
+      setViewingConn({
+        id: conn.otherUser.id,
+        name: conn.otherUser.name,
+        members: connMembers,
+        canEditTree: Boolean(graph.canEditTree)
+      });
       const targetSelf = connMembers.find(m => m.linkedUserId === conn.otherUser.id);
       setSelectedMember(targetSelf || connMembers[0] || null);
     } catch (e: any) {
       Alert.alert('Cannot view tree', e.message || 'Not connected.');
     }
   };
+
+  useEffect(() => {
+    if (!viewingConn) return;
+    let active = true;
+    mobileApi.getTreeGraph(viewingConn.id).then(graph => {
+      if (!active) return;
+      const connMembers = (graph.nodes || []).map(n => n.data);
+      setViewingConn(prev =>
+        prev && prev.id === viewingConn.id
+          ? { ...prev, members: connMembers, canEditTree: Boolean(graph.canEditTree) }
+          : prev
+      );
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [members, connections]);
 
   const handleLinkUser = async () => {
     if (!displayMember || !linkEmail.trim()) return;
@@ -80,8 +103,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     ]);
   };
 
+  const isMale = displayMember?.gender === 'male';
+  const isFemale = displayMember?.gender === 'female';
+  const accentColor = isMale ? '#2563eb' : isFemale ? '#e11d48' : '#15803d';
+  const initials = displayMember
+    ? `${displayMember.firstName?.[0] || ''}${displayMember.lastName?.[0] || ''}`.toUpperCase()
+    : '';
+
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+    <View style={styles.root}>
+      <View style={styles.content}>
       {isViewingOther && (
         <View style={styles.banner}>
           <Text style={styles.bannerText}>Viewing {viewingConn?.name}'s family tree</Text>
@@ -92,16 +123,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       )}
 
       {familyConns.length > 0 && !isViewingOther && (
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Family Connections</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
+        <View style={styles.connCard}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {familyConns.map(c => (
               <TouchableOpacity
                 key={c.id}
                 onPress={() => handleOpenConnectionTree(c)}
-                style={styles.connChip}
+                style={styles.connItem}
               >
-                <Text style={styles.connChipText}>{c.otherUser.name}</Text>
+                <View style={styles.connAvatar}>
+                  <Text style={styles.connAvatarText}>{c.otherUser.name[0]?.toUpperCase()}</Text>
+                </View>
+                <Text style={styles.connName} numberOfLines={1}>{c.otherUser.name.split(' ')[0]}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -110,88 +143,83 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {displayMember ? (
         <>
-          <View style={styles.card}>
-            <View style={styles.headerRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.memberName}>
-                  {displayMember.firstName} {displayMember.lastName}
-                </Text>
-                <Text style={styles.memberMeta}>
-                  {!isViewingOther && displayMember.linkedUserId === user?.id ? 'You' : 'Family Member'}
-                  {displayMember.birthYear ? ` · b. ${displayMember.birthYear}` : ''}
-                  {displayMember.birthPlace ? ` · ${displayMember.birthPlace}` : ''}
-                </Text>
+          {/* Compressed Selected Member Card */}
+          <View style={styles.profileCard}>
+            <View style={[styles.accentStrip, { backgroundColor: accentColor }]} />
+            <View style={styles.profileBody}>
+              <View style={styles.compactHeader}>
+                <View style={[styles.avatar, { backgroundColor: accentColor }]}>
+                  <Text style={styles.avatarText}>{initials}</Text>
+                </View>
+                <View style={styles.infoCol}>
+                  <Text style={styles.memberName} numberOfLines={1}>
+                    {displayMember.firstName} {displayMember.lastName}
+                  </Text>
+                  <Text style={styles.memberMeta} numberOfLines={1}>
+                    {!isViewingOther && displayMember.linkedUserId === user?.id ? 'You' : 'Member'}
+                    {displayMember.birthYear ? ` · b. ${displayMember.birthYear}` : ''}
+                    {displayMember.birthPlace ? ` · ${displayMember.birthPlace}` : ''}
+                  </Text>
+                </View>
+                {((!isViewingOther && displayMember.ownerUserId === user?.id) ||
+                  (isViewingOther && viewingConn?.canEditTree && displayMember.visibility !== 'PRIVATE')) && (
+                  <View style={styles.headerActions}>
+                    <TouchableOpacity style={styles.iconAction} onPress={() => onEditMember(displayMember)}>
+                      <Ionicons name="create-outline" size={18} color="#2563eb" />
+                    </TouchableOpacity>
+                    {!isViewingOther && displayMember.linkedUserId !== user?.id && (
+                      <TouchableOpacity style={styles.iconAction} onPress={handleDeleteMember}>
+                        <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
               </View>
-              {!isViewingOther && displayMember.ownerUserId === user?.id && displayMember.linkedUserId !== user?.id && (
-                <TouchableOpacity onPress={handleDeleteMember}>
-                  <Text style={styles.deleteLink}>Delete</Text>
-                </TouchableOpacity>
-              )}
-            </View>
 
-            <View style={styles.linkRow}>
-              <Text style={styles.linkStatus}>
-                Linked to application user:{' '}
-                {displayMember.linkedUser ? `Yes (${displayMember.linkedUser.email})` : 'No'}
-              </Text>
-              {!isViewingOther && !displayMember.linkedUser && displayMember.ownerUserId === user?.id && (
-                <TouchableOpacity onPress={() => setShowLinkInput(v => !v)}>
-                  <Text style={styles.actionLink}>{showLinkInput ? 'Cancel' : 'Link User'}</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+              <View style={styles.footerRow}>
+                <View style={styles.linkStatusWrap}>
+                  <Ionicons name="link-outline" size={13} color="#64748b" />
+                  <Text style={styles.linkStatus} numberOfLines={1}>
+                    {displayMember.linkedUser ? displayMember.linkedUser.email : 'Not linked to user'}
+                  </Text>
+                  {!isViewingOther && !displayMember.linkedUser && displayMember.ownerUserId === user?.id && (
+                    <TouchableOpacity onPress={() => setShowLinkInput(v => !v)}>
+                      <Text style={styles.actionLink}>{showLinkInput ? 'Cancel' : 'Link'}</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
 
-            {showLinkInput && (
-              <View style={styles.linkForm}>
-                <TextInput
-                  style={styles.linkInput}
-                  placeholder="User email..."
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  value={linkEmail}
-                  onChangeText={setLinkEmail}
-                />
-                <TouchableOpacity style={styles.linkBtn} onPress={handleLinkUser}>
-                  <Text style={styles.linkBtnText}>Link</Text>
-                </TouchableOpacity>
+                {!isViewingOther && (
+                  <TouchableOpacity style={styles.addBtn} onPress={onOpenAddMember}>
+                    <Ionicons name="add" size={14} color="#ffffff" />
+                    <Text style={styles.addBtnText}>Add Member</Text>
+                  </TouchableOpacity>
+                )}
               </View>
-            )}
 
-            <View style={styles.pillsRow}>
-              {displayMember.father && (
-                <TouchableOpacity
-                  style={styles.pill}
-                  onPress={() => setSelectedMember(memberMap.get(displayMember.fatherId!) || null)}
-                >
-                  <Text style={styles.pillText}>Father: {displayMember.father.firstName}</Text>
-                </TouchableOpacity>
-              )}
-              {displayMember.mother && (
-                <TouchableOpacity
-                  style={styles.pill}
-                  onPress={() => setSelectedMember(memberMap.get(displayMember.motherId!) || null)}
-                >
-                  <Text style={styles.pillText}>Mother: {displayMember.mother.firstName}</Text>
-                </TouchableOpacity>
-              )}
-              {displayMember.spouse && (
-                <TouchableOpacity
-                  style={styles.pill}
-                  onPress={() => setSelectedMember(memberMap.get(displayMember.spouseId!) || null)}
-                >
-                  <Text style={styles.pillText}>Spouse: {displayMember.spouse.firstName}</Text>
-                </TouchableOpacity>
-              )}
-              {!isViewingOther && (
-                <TouchableOpacity style={styles.addBtn} onPress={onOpenAddMember}>
-                  <Text style={styles.addBtnText}>+ Add Member</Text>
-                </TouchableOpacity>
+              {showLinkInput && (
+                <View style={styles.linkForm}>
+                  <TextInput
+                    style={styles.linkInput}
+                    placeholder="User email..."
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    value={linkEmail}
+                    onChangeText={setLinkEmail}
+                  />
+                  <TouchableOpacity style={styles.linkBtn} onPress={handleLinkUser}>
+                    <Text style={styles.linkBtnText}>Link</Text>
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
           </View>
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Family Tree</Text>
+          <View style={styles.treeCard}>
+            <View style={styles.sectionHeader}>
+              <Ionicons name="git-network-outline" size={16} color="#16a34a" />
+              <Text style={styles.sectionTitle}>Family Tree</Text>
+            </View>
             <MemberTreeView
               members={activeMembers}
               selectedMember={displayMember}
@@ -207,64 +235,105 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </Text>
           {!isViewingOther && (
             <TouchableOpacity style={styles.addBtn} onPress={onOpenAddMember}>
-              <Text style={styles.addBtnText}>+ Add Member</Text>
+              <Ionicons name="add" size={15} color="#ffffff" />
+              <Text style={styles.addBtnText}>Add Member</Text>
             </TouchableOpacity>
           )}
         </View>
       )}
-    </ScrollView>
+      </View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f8fafc' },
-  content: { padding: 16, gap: 14 },
+  root: { flex: 1, backgroundColor: '#f1f5f9' },
+  content: { flex: 1, padding: 12, gap: 10 },
   banner: {
     backgroundColor: '#eff6ff',
     borderColor: '#bfdbfe',
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: 10,
+    padding: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center'
   },
   bannerText: { fontSize: 12, fontWeight: '600', color: '#1e3a8a' },
   bannerLink: { fontSize: 12, fontWeight: '700', color: '#2563eb' },
-  card: {
+  connCard: {
     backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 16,
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     borderWidth: 1,
     borderColor: '#e2e8f0'
   },
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: '#0f172a', marginBottom: 6 },
-  connChip: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#a7f3d0',
+  connItem: { alignItems: 'center', marginRight: 12, width: 50 },
+  connAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#dcfce7',
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    marginRight: 8
-  },
-  connChipText: { fontSize: 12, fontWeight: '600', color: '#065f46' },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  memberName: { fontSize: 18, fontWeight: '700', color: '#0f172a' },
-  memberMeta: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  deleteLink: { fontSize: 12, fontWeight: '600', color: '#dc2626' },
-  linkRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    borderColor: '#86efac',
     alignItems: 'center',
-    marginTop: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9'
+    justifyContent: 'center',
+    marginBottom: 2
   },
-  linkStatus: { fontSize: 12, color: '#475569', flex: 1 },
-  actionLink: { fontSize: 12, fontWeight: '600', color: '#2563eb' },
-  linkForm: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  connAvatarText: { fontSize: 14, fontWeight: '700', color: '#166534' },
+  connName: { fontSize: 10.5, fontWeight: '600', color: '#334155' },
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0'
+  },
+  treeCard: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0'
+  },
+  profileCard: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e2e8f0'
+  },
+  accentStrip: { height: 4 },
+  profileBody: { padding: 12, gap: 8 },
+  compactHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  avatarText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
+  infoCol: { flex: 1 },
+  memberName: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  memberMeta: { fontSize: 12, color: '#64748b', marginTop: 1 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  iconAction: { padding: 6 },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    gap: 8
+  },
+  linkStatusWrap: { flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 },
+  linkStatus: { fontSize: 11.5, color: '#64748b', flexShrink: 1 },
+  actionLink: { fontSize: 11.5, fontWeight: '600', color: '#2563eb' },
+  linkForm: { flexDirection: 'row', gap: 8, marginTop: 4 },
   linkInput: {
     flex: 1,
     borderWidth: 1,
@@ -272,28 +341,21 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    fontSize: 12
+    fontSize: 12,
+    backgroundColor: '#f8fafc'
   },
   linkBtn: { backgroundColor: '#2563eb', borderRadius: 8, paddingHorizontal: 12, justifyContent: 'center' },
   linkBtnText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  pillsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    alignItems: 'center'
-  },
-  pill: { backgroundColor: '#eff6ff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
-  pillText: { fontSize: 12, color: '#1d4ed8', fontWeight: '500' },
   addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
     backgroundColor: '#2563eb',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-    alignSelf: 'flex-start'
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8
   },
-  addBtnText: { color: '#fff', fontSize: 12, fontWeight: '600' }
+  addBtnText: { color: '#fff', fontSize: 11.5, fontWeight: '600' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  sectionTitle: { fontSize: 13.5, fontWeight: '700', color: '#0f172a' }
 });

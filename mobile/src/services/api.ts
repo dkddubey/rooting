@@ -1,15 +1,36 @@
-import { Platform } from 'react-native';
+import { Platform, NativeModules } from 'react-native';
+import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { User, Member, UserConnectionItem, RelationshipRequestItem } from '../types';
+import { User, Member, UserConnectionItem, RelationshipRequestItem, KinshipDetails } from '../types';
 
 const TOKEN_KEY = 'rootsconnect_token';
 
-const DEFAULT_API_BASE =
-  Platform.OS === 'android'
+function extractHost(uri?: string | null): string | null {
+  if (!uri) return null;
+  const cleaned = uri.replace(/^[a-zA-Z]+:\/\//, '');
+  const host = cleaned.split('/')[0]?.split(':')[0];
+  return host || null;
+}
+
+function resolveDefaultApiBase(): string {
+  const hostUri = Constants.expoConfig?.hostUri || Constants.experienceUrl;
+  const sourceCode = NativeModules?.SourceCode;
+  const scriptURL: string | undefined =
+    typeof sourceCode?.getConstants === 'function'
+      ? sourceCode.getConstants()?.scriptURL
+      : sourceCode?.scriptURL;
+
+  const host = extractHost(hostUri) || extractHost(scriptURL);
+  if (host && host !== 'localhost' && host !== '127.0.0.1') {
+    return `http://${host}:4000/api`;
+  }
+
+  return Platform.OS === 'android'
     ? 'http://10.0.2.2:4000/api'
     : 'http://localhost:4000/api';
+}
 
-export const API_BASE = process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_BASE;
+export const API_BASE = process.env.EXPO_PUBLIC_API_URL || resolveDefaultApiBase();
 
 async function getHeaders(): Promise<Record<string, string>> {
   const token = await AsyncStorage.getItem(TOKEN_KEY);
@@ -92,7 +113,7 @@ export const mobileApi = {
     return parseResponse<Member[]>(res, 'Failed to load members');
   },
 
-  async getTreeGraph(userId?: string): Promise<{ nodes: Array<{ id: string; data: Member }>; edges: any[] }> {
+  async getTreeGraph(userId?: string): Promise<{ nodes: Array<{ id: string; data: Member }>; edges: any[]; canEditTree?: boolean }> {
     const url = userId ? `${API_BASE}/members/tree?userId=${userId}` : `${API_BASE}/members/tree`;
     const res = await fetch(url, { headers: await getHeaders() });
     return parseResponse(res, 'Failed to load family tree');
@@ -161,12 +182,28 @@ export const mobileApi = {
     return parseResponse(res, 'Failed to respond to connection request');
   },
 
+  async updateConnectionEditPermission(id: string, allowEdit: boolean): Promise<{ id: string; canEditOther: boolean; otherCanEditMe: boolean }> {
+    const res = await fetch(`${API_BASE}/connections/${id}/edit-permission`, {
+      method: 'PUT',
+      headers: await getHeaders(),
+      body: JSON.stringify({ allowEdit })
+    });
+    return parseResponse(res, 'Failed to update edit permission');
+  },
+
   async deleteConnection(id: string) {
     const res = await fetch(`${API_BASE}/connections/${id}`, {
       method: 'DELETE',
       headers: await getHeaders()
     });
     return parseResponse(res, 'Failed to remove connection');
+  },
+
+  async getKinship(otherUserId: string): Promise<KinshipDetails> {
+    const res = await fetch(`${API_BASE}/connections/kinship/${otherUserId}`, {
+      headers: await getHeaders()
+    });
+    return parseResponse<KinshipDetails>(res, 'Failed to load kinship');
   },
 
   async getRelationshipRequests(): Promise<RelationshipRequestItem[]> {

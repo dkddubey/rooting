@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   TextInput,
   Alert
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { Member } from '../types';
 import { mobileApi } from '../services/api';
@@ -18,13 +19,17 @@ interface FamilyScreenProps {
   onRefresh: () => Promise<void>;
   showAddModal: boolean;
   setShowAddModal: (v: boolean) => void;
+  editingMember: Member | null;
+  setEditingMember: (m: Member | null) => void;
 }
 
 export const FamilyScreen: React.FC<FamilyScreenProps> = ({
   members,
   onRefresh,
   showAddModal,
-  setShowAddModal
+  setShowAddModal,
+  editingMember,
+  setEditingMember
 }) => {
   const { user } = useAuth();
   const [firstName, setFirstName] = useState('');
@@ -35,29 +40,53 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
   const [visibility, setVisibility] = useState<'CONNECTIONS' | 'PUBLIC' | 'PRIVATE'>('CONNECTIONS');
   const [saving, setSaving] = useState(false);
 
-  const handleCreate = async () => {
+  useEffect(() => {
+    if (editingMember) {
+      setFirstName(editingMember.firstName);
+      setLastName(editingMember.lastName);
+      setGender((editingMember.gender as 'male' | 'female' | 'other') || 'other');
+      setBirthYear(editingMember.birthYear ? String(editingMember.birthYear) : '');
+      setBirthPlace(editingMember.birthPlace || '');
+      setVisibility(editingMember.visibility || 'CONNECTIONS');
+    } else {
+      setFirstName('');
+      setLastName('');
+      setGender('male');
+      setBirthYear('');
+      setBirthPlace('');
+      setVisibility('CONNECTIONS');
+    }
+  }, [editingMember, showAddModal]);
+
+  const closeModal = () => {
+    setShowAddModal(false);
+    setEditingMember(null);
+  };
+
+  const handleSave = async () => {
     if (!firstName.trim() || !lastName.trim()) {
       Alert.alert('Missing fields', 'First and last name are required.');
       return;
     }
     setSaving(true);
     try {
-      await mobileApi.createMember({
+      const payload = {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         gender,
         birthYear: birthYear ? parseInt(birthYear, 10) : null,
         birthPlace: birthPlace.trim() || null,
         visibility
-      });
-      setFirstName('');
-      setLastName('');
-      setBirthYear('');
-      setBirthPlace('');
-      setShowAddModal(false);
+      };
+      if (editingMember) {
+        await mobileApi.updateMember(editingMember.id, payload);
+      } else {
+        await mobileApi.createMember(payload);
+      }
+      closeModal();
       await onRefresh();
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to add member.');
+      Alert.alert('Error', e.message || 'Failed to save member.');
     } finally {
       setSaving(false);
     }
@@ -86,40 +115,73 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.topRow}>
           <Text style={styles.heading}>Family Members ({members.length})</Text>
-          <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
-            <Text style={styles.addBtnText}>+ Add Member</Text>
+          <TouchableOpacity
+            style={styles.addBtn}
+            onPress={() => {
+              setEditingMember(null);
+              setShowAddModal(true);
+            }}
+          >
+            <Ionicons name="add" size={16} color="#ffffff" />
+            <Text style={styles.addBtnText}>Add Member</Text>
           </TouchableOpacity>
         </View>
 
-        {members.map(m => (
-          <View key={m.id} style={styles.card}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.name}>
-                {m.firstName} {m.lastName} {m.linkedUserId === user?.id ? '(You)' : ''}
-              </Text>
-              <Text style={styles.meta}>
-                {m.gender}
-                {m.birthYear ? ` · b. ${m.birthYear}` : ''}
-                {m.birthPlace ? ` · ${m.birthPlace}` : ''}
-              </Text>
-              <Text style={styles.vis}>
-                Visibility: {m.visibility || 'CONNECTIONS'}
-                {m.linkedUser ? ` · Linked: ${m.linkedUser.email}` : ''}
-              </Text>
+        {members.map(m => {
+          const isMale = m.gender === 'male';
+          const isFemale = m.gender === 'female';
+          const bg = isMale ? '#dbeafe' : isFemale ? '#ffe4e6' : '#f1f5f9';
+          const fg = isMale ? '#1d4ed8' : isFemale ? '#be123c' : '#334155';
+          const initials = `${m.firstName?.[0] || ''}${m.lastName?.[0] || ''}`.toUpperCase();
+
+          return (
+            <View key={m.id} style={styles.card}>
+              <View style={[styles.avatar, { backgroundColor: bg }]}>
+                <Text style={[styles.avatarText, { color: fg }]}>{initials}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>
+                  {m.firstName} {m.lastName} {m.linkedUserId === user?.id ? '(You)' : ''}
+                </Text>
+                <Text style={styles.meta}>
+                  {m.gender}
+                  {m.birthYear ? ` · b. ${m.birthYear}` : ''}
+                  {m.birthPlace ? ` · ${m.birthPlace}` : ''}
+                </Text>
+                <Text style={styles.vis}>
+                  {m.visibility || 'CONNECTIONS'}
+                  {m.linkedUser ? ` · Linked: ${m.linkedUser.email}` : ''}
+                </Text>
+              </View>
+              {m.ownerUserId === user?.id && (
+                <View style={styles.rowActions}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setEditingMember(m);
+                      setShowAddModal(true);
+                    }}
+                    style={styles.iconBtn}
+                  >
+                    <Ionicons name="create-outline" size={18} color="#2563eb" />
+                  </TouchableOpacity>
+                  {m.linkedUserId !== user?.id && (
+                    <TouchableOpacity onPress={() => handleDelete(m)} style={styles.iconBtn}>
+                      <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
             </View>
-            {m.ownerUserId === user?.id && m.linkedUserId !== user?.id && (
-              <TouchableOpacity onPress={() => handleDelete(m)}>
-                <Text style={styles.deleteText}>Delete</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
 
       <Modal visible={showAddModal} animationType="slide" transparent>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Add Family Member</Text>
+            <Text style={styles.modalTitle}>
+              {editingMember ? 'Edit Family Member' : 'Add Family Member'}
+            </Text>
             <TextInput style={styles.input} placeholder="First Name *" value={firstName} onChangeText={setFirstName} />
             <TextInput style={styles.input} placeholder="Last Name *" value={lastName} onChangeText={setLastName} />
 
@@ -162,10 +224,10 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
             </View>
 
             <View style={styles.modalActions}>
-              <TouchableOpacity onPress={() => setShowAddModal(false)} style={styles.cancelBtn}>
+              <TouchableOpacity onPress={closeModal} style={styles.cancelBtn}>
                 <Text style={styles.cancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={handleCreate} disabled={saving} style={styles.saveBtn}>
+              <TouchableOpacity onPress={handleSave} disabled={saving} style={styles.saveBtn}>
                 <Text style={styles.saveText}>{saving ? 'Saving...' : 'Save'}</Text>
               </TouchableOpacity>
             </View>
@@ -177,25 +239,42 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f8fafc' },
-  content: { padding: 16, gap: 10 },
+  root: { flex: 1, backgroundColor: '#f1f5f9' },
+  content: { padding: 14, gap: 10, paddingBottom: 24 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   heading: { fontSize: 17, fontWeight: '700', color: '#0f172a' },
-  addBtn: { backgroundColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  addBtnText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#2563eb',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10
+  },
+  addBtnText: { color: '#fff', fontSize: 12.5, fontWeight: '600' },
   card: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 14,
     borderWidth: 1,
     borderColor: '#e2e8f0',
     flexDirection: 'row',
-    alignItems: 'center'
+    alignItems: 'center',
+    gap: 12,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1
   },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 14, fontWeight: '700' },
   name: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
   meta: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  vis: { fontSize: 11, color: '#475569', marginTop: 4 },
-  deleteText: { fontSize: 12, fontWeight: '600', color: '#dc2626', paddingLeft: 10 },
+  vis: { fontSize: 11, color: '#475569', marginTop: 3 },
+  rowActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  iconBtn: { padding: 6 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'center', padding: 20 },
   modalCard: { backgroundColor: '#fff', borderRadius: 16, padding: 18, gap: 10 },
   modalTitle: { fontSize: 17, fontWeight: '700', color: '#0f172a', marginBottom: 4 },

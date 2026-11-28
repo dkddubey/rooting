@@ -77,6 +77,7 @@ export class MemberController {
       if (!currentUserId || !ownerUserId) return res.status(401).json({ error: 'Unauthorized' });
 
       let isConnected = true;
+      let canEditTree = ownerUserId === currentUserId;
       if (ownerUserId !== currentUserId) {
         const connection = await prisma.connection.findFirst({
           where: {
@@ -88,6 +89,12 @@ export class MemberController {
           }
         });
         isConnected = Boolean(connection);
+        if (connection) {
+          canEditTree =
+            connection.requesterId === currentUserId
+              ? connection.requesterCanEdit
+              : connection.receiverCanEdit;
+        }
       }
 
       const rawMembers = await prisma.member.findMany({
@@ -172,7 +179,7 @@ export class MemberController {
         }
       }));
 
-      return res.json({ nodes, edges });
+      return res.json({ nodes, edges, canEditTree });
     } catch (error) {
       console.error('Error building tree graph:', error);
       return res.status(500).json({ error: 'Failed to generate family tree graph' });
@@ -273,8 +280,24 @@ export class MemberController {
       if (!existing) {
         return res.status(404).json({ error: 'Member not found' });
       }
-      if (existing.ownerUserId !== ownerUserId) {
-        return res.status(403).json({ error: 'You can only edit members you own.' });
+
+      const isOwner = existing.ownerUserId === ownerUserId;
+      if (!isOwner) {
+        if (existing.visibility === 'PRIVATE') {
+          return res.status(403).json({ error: 'Private members can only be edited by their owner.' });
+        }
+        const authorizedConnection = await prisma.connection.findFirst({
+          where: {
+            status: 'ACCEPTED',
+            OR: [
+              { requesterId: ownerUserId, receiverId: existing.ownerUserId, requesterCanEdit: true },
+              { requesterId: existing.ownerUserId, receiverId: ownerUserId, receiverCanEdit: true }
+            ]
+          }
+        });
+        if (!authorizedConnection) {
+          return res.status(403).json({ error: 'You are not authorized to edit members in this family tree.' });
+        }
       }
 
       const {
@@ -296,7 +319,7 @@ export class MemberController {
       } = req.body;
 
       const validVisibility =
-        visibility !== undefined && ['PUBLIC', 'CONNECTIONS', 'PRIVATE'].includes(visibility)
+        isOwner && visibility !== undefined && ['PUBLIC', 'CONNECTIONS', 'PRIVATE'].includes(visibility)
           ? visibility
           : existing.visibility;
 
@@ -324,7 +347,7 @@ export class MemberController {
           bio: bio !== undefined ? bio : existing.bio,
           photoUrl: photoUrl !== undefined ? photoUrl : existing.photoUrl,
           visibility: validVisibility,
-          linkedUserId: linkedUserId !== undefined ? (linkedUserId || null) : existing.linkedUserId,
+          linkedUserId: isOwner && linkedUserId !== undefined ? (linkedUserId || null) : existing.linkedUserId,
           fatherId: nextFatherId,
           motherId: nextMotherId,
           spouseId: nextSpouseId
@@ -338,7 +361,7 @@ export class MemberController {
       });
 
       await MemberController.syncMemberRelationships(
-        ownerUserId,
+        existing.ownerUserId,
         updated.id,
         updated.fatherId,
         updated.motherId,

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Member } from '../types/index.js';
-import { TreePine, ChevronUp, ChevronDown } from 'lucide-react';
+import { TreePine, ChevronDown } from 'lucide-react';
 
 interface PedigreeTreeProps {
   members: Member[];
@@ -31,6 +31,49 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
 
   const hasAnyRelations = Boolean(father || mother || spouse || children.length > 0);
 
+  // Check if there are additional upper or lower generations beyond current upLevels/downLevels
+  const hasMoreUp = (() => {
+    const visited = new Set<string>([selectedNode.id]);
+    let frontier: Member[] = [selectedNode];
+    for (let lvl = 0; lvl < upLevels; lvl++) {
+      const next: Member[] = [];
+      for (const p of frontier) {
+        if (p.fatherId && !visited.has(p.fatherId) && memberMap.has(p.fatherId)) {
+          visited.add(p.fatherId);
+          next.push(memberMap.get(p.fatherId)!);
+        }
+        if (p.motherId && !visited.has(p.motherId) && memberMap.has(p.motherId)) {
+          visited.add(p.motherId);
+          next.push(memberMap.get(p.motherId)!);
+        }
+      }
+      frontier = next;
+    }
+    return frontier.some(
+      p =>
+        (p.fatherId && !visited.has(p.fatherId) && memberMap.has(p.fatherId)) ||
+        (p.motherId && !visited.has(p.motherId) && memberMap.has(p.motherId))
+    );
+  })();
+
+  const hasMoreDown = (() => {
+    const visited = new Set<string>([selectedNode.id]);
+    let frontier: Member[] = [selectedNode];
+    for (let lvl = 0; lvl < downLevels; lvl++) {
+      const next: Member[] = [];
+      for (const p of frontier) {
+        for (const c of getChildrenOf(p.id)) {
+          if (!visited.has(c.id)) {
+            visited.add(c.id);
+            next.push(c);
+          }
+        }
+      }
+      frontier = next;
+    }
+    return frontier.some(p => getChildrenOf(p.id).some(c => !visited.has(c.id)));
+  })();
+
   if (!hasAnyRelations) {
     return (
       <div className="text-center py-8 text-xs text-gray-500">
@@ -48,60 +91,38 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
   }
 
   return (
-    <div className="space-y-3">
-      {/* Level Controls */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <div className="inline-flex items-center space-x-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-xs">
-          <ChevronUp className="w-3.5 h-3.5 text-gray-500" />
-          <span className="text-gray-600 font-medium">Upper:</span>
+    <div className="flex flex-col flex-1 min-h-0 space-y-1.5">
+      {/* Top "<" (Up) button to load an extra upper generation */}
+      {hasMoreUp && (
+        <div className="shrink-0 flex justify-center">
           <button
             type="button"
-            onClick={() => setUpLevels(v => Math.max(0, v - 1))}
-            disabled={upLevels <= 0}
-            className="w-5 h-5 rounded bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 disabled:opacity-40 font-bold leading-none"
-            title="Show fewer upper levels"
+            onClick={() => setUpLevels(v => v + 1)}
+            className="inline-flex items-center justify-center w-9 h-7 rounded-full bg-gray-100 hover:bg-blue-50 text-gray-600 hover:text-blue-600 border border-gray-200 transition text-sm font-bold"
+            title="Show more upper levels"
+            aria-label="Show more upper levels"
           >
-            -
-          </button>
-          <span className="w-4 text-center font-semibold text-gray-800">{upLevels}</span>
-          <button
-            type="button"
-            onClick={() => setUpLevels(v => Math.min(6, v + 1))}
-            disabled={upLevels >= 6}
-            className="w-5 h-5 rounded bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 disabled:opacity-40 font-bold leading-none"
-            title="Add upper level"
-          >
-            +
+            <span className="-rotate-90 inline-block leading-none">&gt;</span>
           </button>
         </div>
+      )}
 
-        <div className="inline-flex items-center space-x-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-xs">
-          <ChevronDown className="w-3.5 h-3.5 text-gray-500" />
-          <span className="text-gray-600 font-medium">Lower:</span>
-          <button
-            type="button"
-            onClick={() => setDownLevels(v => Math.max(0, v - 1))}
-            disabled={downLevels <= 0}
-            className="w-5 h-5 rounded bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 disabled:opacity-40 font-bold leading-none"
-            title="Show fewer lower levels"
-          >
-            -
-          </button>
-          <span className="w-4 text-center font-semibold text-gray-800">{downLevels}</span>
-          <button
-            type="button"
-            onClick={() => setDownLevels(v => Math.min(6, v + 1))}
-            disabled={downLevels >= 6}
-            className="w-5 h-5 rounded bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 disabled:opacity-40 font-bold leading-none"
-            title="Add lower level"
-          >
-            +
-          </button>
-        </div>
+      {/* Mobile Vertical Tree (fits screen width, scrolls independently) */}
+      <div className="md:hidden flex-1 min-h-0 overflow-y-auto">
+        <MobileVerticalTree
+          selectedNode={selectedNode}
+          spouse={spouse}
+          upLevels={upLevels}
+          downLevels={downLevels}
+          memberMap={memberMap}
+          getChildrenOf={getChildrenOf}
+          highlightedMemberId={highlightedMemberId}
+          onSelect={onSelect}
+        />
       </div>
 
-      {/* Tree Canvas */}
-      <div className="overflow-x-auto py-3">
+      {/* Desktop Horizontal Pedigree Canvas */}
+      <div className="hidden md:block overflow-x-auto py-3">
         <div className="min-w-max mx-auto flex flex-col items-center px-4">
           {/* UPPER LEVELS (Parents -> Grandparents -> ...) */}
           <UpperLevels
@@ -147,6 +168,21 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
           />
         </div>
       </div>
+
+      {/* Bottom ">" (Down) button to load an extra lower generation */}
+      {hasMoreDown && (
+        <div className="shrink-0 flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => setDownLevels(v => v + 1)}
+            className="inline-flex items-center justify-center w-9 h-7 rounded-full bg-gray-100 hover:bg-blue-50 text-gray-600 hover:text-blue-600 border border-gray-200 transition text-sm font-bold"
+            title="Show more lower levels"
+            aria-label="Show more lower levels"
+          >
+            <span className="rotate-90 inline-block leading-none">&gt;</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };
@@ -339,7 +375,7 @@ function TreeNode({
   return (
     <button
       onClick={() => onSelect(person)}
-      className={`relative z-10 flex items-center space-x-2.5 px-3 py-2 rounded-xl border transition text-left min-w-[150px] max-w-[195px] ${
+      className={`relative z-10 flex items-center space-x-2.5 px-3 py-2 rounded-xl border transition text-left w-full md:w-auto md:min-w-[150px] md:max-w-[195px] ${
         isSelected
           ? 'bg-blue-600 text-white border-blue-600 shadow-md ring-2 ring-blue-200'
           : isHighlighted
@@ -372,6 +408,162 @@ function TreeNode({
         )}
       </div>
     </button>
+  );
+}
+
+function MobileVerticalTree({
+  selectedNode,
+  spouse,
+  upLevels,
+  downLevels,
+  memberMap,
+  getChildrenOf,
+  highlightedMemberId,
+  onSelect
+}: {
+  selectedNode: Member;
+  spouse?: Member;
+  upLevels: number;
+  downLevels: number;
+  memberMap: Map<string, Member>;
+  getChildrenOf: (id: string) => Member[];
+  highlightedMemberId?: string | null;
+  onSelect: (m: Member) => void;
+}) {
+  const upperTiers: Array<{ label: string; items: Array<{ member: Member; role: string }> }> = [];
+  const visitedUp = new Set<string>([selectedNode.id]);
+  let currentUp: Member[] = [selectedNode];
+
+  for (let lvl = 1; lvl <= upLevels; lvl++) {
+    const items: Array<{ member: Member; role: string }> = [];
+    const nextQ: Member[] = [];
+    for (const p of currentUp) {
+      if (p.fatherId && !visitedUp.has(p.fatherId)) {
+        const f = memberMap.get(p.fatherId);
+        if (f) {
+          visitedUp.add(f.id);
+          nextQ.push(f);
+          items.push({ member: f, role: lvl === 1 ? 'Father' : lvl === 2 ? 'Grandfather' : 'Ancestor' });
+        }
+      }
+      if (p.motherId && !visitedUp.has(p.motherId)) {
+        const m = memberMap.get(p.motherId);
+        if (m) {
+          visitedUp.add(m.id);
+          nextQ.push(m);
+          items.push({ member: m, role: lvl === 1 ? 'Mother' : lvl === 2 ? 'Grandmother' : 'Ancestor' });
+        }
+      }
+    }
+    if (items.length === 0) break;
+    upperTiers.unshift({
+      label: lvl === 1 ? 'Parents' : lvl === 2 ? 'Grandparents' : `Generation +${lvl}`,
+      items
+    });
+    currentUp = nextQ;
+  }
+
+  const lowerTiers: Array<{ label: string; items: Array<{ member: Member; role: string }> }> = [];
+  const visitedDown = new Set<string>([selectedNode.id]);
+  let currentDown: Member[] = [selectedNode];
+
+  for (let lvl = 1; lvl <= downLevels; lvl++) {
+    const items: Array<{ member: Member; role: string }> = [];
+    const nextQ: Member[] = [];
+    for (const p of currentDown) {
+      for (const c of getChildrenOf(p.id)) {
+        if (!visitedDown.has(c.id)) {
+          visitedDown.add(c.id);
+          nextQ.push(c);
+          const role =
+            lvl === 1
+              ? c.gender === 'female' ? 'Daughter' : c.gender === 'male' ? 'Son' : 'Child'
+              : lvl === 2
+              ? c.gender === 'female' ? 'Granddaughter' : c.gender === 'male' ? 'Grandson' : 'Grandchild'
+              : 'Descendant';
+          items.push({ member: c, role });
+        }
+      }
+    }
+    if (items.length === 0) break;
+    lowerTiers.push({
+      label: lvl === 1 ? 'Children' : lvl === 2 ? 'Grandchildren' : `Generation -${lvl}`,
+      items
+    });
+    currentDown = nextQ;
+  }
+
+  return (
+    <div className="bg-gray-50/60 border border-gray-100 rounded-xl p-3 space-y-2">
+      {upperTiers.map(tier => (
+        <div key={tier.label} className="flex flex-col items-center">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
+            {tier.label}
+          </span>
+          <div className="grid grid-cols-2 gap-2 w-full">
+            {tier.items.map(item => (
+              <TreeNode
+                key={item.member.id}
+                person={item.member}
+                role={item.role}
+                isSelected={item.member.id === selectedNode.id}
+                isHighlighted={item.member.id === highlightedMemberId}
+                onSelect={onSelect}
+              />
+            ))}
+          </div>
+          <div className="flex flex-col items-center my-1">
+            <div className="w-0.5 h-3 bg-gray-300" />
+            <ChevronDown className="w-3 h-3 text-gray-400 -mt-1" />
+          </div>
+        </div>
+      ))}
+
+      <div className="grid grid-cols-2 gap-2 w-full">
+        <div className={spouse ? '' : 'col-span-2 flex justify-center'}>
+          <TreeNode
+            person={selectedNode}
+            role="Selected"
+            isSelected={true}
+            isHighlighted={selectedNode.id === highlightedMemberId}
+            onSelect={onSelect}
+          />
+        </div>
+        {spouse && (
+          <TreeNode
+            person={spouse}
+            role="Spouse"
+            isSelected={false}
+            isHighlighted={spouse.id === highlightedMemberId}
+            onSelect={onSelect}
+          />
+        )}
+      </div>
+
+      {lowerTiers.map(tier => (
+        <div key={tier.label} className="flex flex-col items-center">
+          <div className="flex flex-col items-center my-1">
+            <div className="w-0.5 h-3 bg-gray-300" />
+            <ChevronDown className="w-3 h-3 text-gray-400 -mt-1" />
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
+            {tier.label}
+          </span>
+          <div className="grid grid-cols-2 gap-2 w-full">
+            {tier.items.map(item => (
+              <TreeNode
+                key={item.member.id}
+                person={item.member}
+                role={item.role}
+                isSelected={item.member.id === selectedNode.id}
+                isHighlighted={item.member.id === highlightedMemberId}
+                onSelect={onSelect}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
