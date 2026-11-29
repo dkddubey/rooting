@@ -15,10 +15,21 @@ import { UserConnectionItem, RelationshipRequestItem, KinshipDetails } from '../
 import { mobileApi } from '../services/api';
 import { KinshipModal } from '../components/KinshipModal';
 
+interface DiscoverUser {
+  id: string;
+  name: string;
+  email: string;
+  bio?: string;
+  originPlaces?: string[];
+  birthPlace?: string | null;
+  fatherName?: string | null;
+  motherName?: string | null;
+}
+
 interface ConnectionsScreenProps {
   connections: UserConnectionItem[];
   relationshipRequests: RelationshipRequestItem[];
-  allUsers: Array<{ id: string; name: string; email: string; bio?: string }>;
+  allUsers: DiscoverUser[];
   onRefresh: () => Promise<void>;
 }
 
@@ -32,6 +43,9 @@ export const ConnectionsScreen: React.FC<ConnectionsScreenProps> = ({
   const [activeTab, setActiveTab] = useState<'connections' | 'pending' | 'discover'>('connections');
   const [connectType, setConnectType] = useState<'FAMILY' | 'FRIEND'>('FAMILY');
   const [search, setSearch] = useState('');
+  const [birthPlaceFilter, setBirthPlaceFilter] = useState('');
+  const [fatherFilter, setFatherFilter] = useState('');
+  const [motherFilter, setMotherFilter] = useState('');
   const [kinshipData, setKinshipData] = useState<KinshipDetails | null>(null);
   const [kinshipUserName, setKinshipUserName] = useState('');
   const [kinshipVisible, setKinshipVisible] = useState(false);
@@ -47,9 +61,23 @@ export const ConnectionsScreen: React.FC<ConnectionsScreenProps> = ({
   const otherUsers = allUsers
     .filter(u => u.id !== user?.id)
     .filter(u => {
-      if (!search.trim()) return true;
       const q = search.trim().toLowerCase();
-      return u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+      const bf = birthPlaceFilter.trim().toLowerCase();
+      const ff = fatherFilter.trim().toLowerCase();
+      const mf = motherFilter.trim().toLowerCase();
+
+      const nameVal = `${u.name} ${u.email}`.toLowerCase();
+      const placeVal = `${u.birthPlace || ''} ${(u.originPlaces || []).join(' ')}`.toLowerCase();
+      const fatherVal = (u.fatherName || '').toLowerCase();
+      const motherVal = (u.motherName || '').toLowerCase();
+
+      if (q && !(nameVal.includes(q) || placeVal.includes(q) || fatherVal.includes(q) || motherVal.includes(q))) {
+        return false;
+      }
+      if (bf && !placeVal.includes(bf)) return false;
+      if (ff && !fatherVal.includes(ff)) return false;
+      if (mf && !motherVal.includes(mf)) return false;
+      return true;
     });
 
   const handleSend = async (receiverId: string) => {
@@ -401,10 +429,37 @@ export const ConnectionsScreen: React.FC<ConnectionsScreenProps> = ({
               <Ionicons name="search-outline" size={16} color="#94a3b8" />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Search by name or email..."
+                placeholder="Search name, birthplace, father or mother..."
                 placeholderTextColor="#94a3b8"
                 value={search}
                 onChangeText={setSearch}
+                autoCapitalize="none"
+              />
+            </View>
+
+            <View style={styles.filterGrid}>
+              <TextInput
+                style={styles.filterInput}
+                placeholder="Birthplace..."
+                placeholderTextColor="#94a3b8"
+                value={birthPlaceFilter}
+                onChangeText={setBirthPlaceFilter}
+                autoCapitalize="none"
+              />
+              <TextInput
+                style={styles.filterInput}
+                placeholder="Father's name..."
+                placeholderTextColor="#94a3b8"
+                value={fatherFilter}
+                onChangeText={setFatherFilter}
+                autoCapitalize="none"
+              />
+              <TextInput
+                style={styles.filterInput}
+                placeholder="Mother's name..."
+                placeholderTextColor="#94a3b8"
+                value={motherFilter}
+                onChangeText={setMotherFilter}
                 autoCapitalize="none"
               />
             </View>
@@ -424,6 +479,16 @@ export const ConnectionsScreen: React.FC<ConnectionsScreenProps> = ({
                     <View style={{ flex: 1 }}>
                       <Text style={styles.name}>{u.name}</Text>
                       <Text style={styles.meta}>{u.email}</Text>
+                      {u.birthPlace ? (
+                        <Text style={styles.subMeta} numberOfLines={1}>Birthplace: {u.birthPlace}</Text>
+                      ) : null}
+                      {(u.fatherName || u.motherName) ? (
+                        <Text style={styles.subMeta} numberOfLines={1}>
+                          {u.fatherName ? `Father: ${u.fatherName}` : ''}
+                          {u.fatherName && u.motherName ? ' · ' : ''}
+                          {u.motherName ? `Mother: ${u.motherName}` : ''}
+                        </Text>
+                      ) : null}
                     </View>
                     {existing?.status === 'ACCEPTED' ? (
                       <View style={styles.badgeGreen}>
@@ -584,5 +649,25 @@ const styles = StyleSheet.create({
   removeBtn: {
     marginLeft: 'auto',
     padding: 6
+  },
+  filterGrid: {
+    flexDirection: 'row',
+    gap: 6
+  },
+  filterInput: {
+    flex: 1,
+    height: 34,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    fontSize: 11.5,
+    color: '#0f172a'
+  },
+  subMeta: {
+    fontSize: 11,
+    color: '#475569',
+    marginTop: 2
   }
 });

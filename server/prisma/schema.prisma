@@ -8,18 +8,13 @@ generator client {
 }
 
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
-  passwordHash String
-  name         String
-  bio          String?
-  avatarUrl    String?
-  originPlaces String?  // JSON serialized string or comma-separated
-  fatherId     String?
-  motherId     String?
-  spouseId     String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id               String   @id @default(uuid())
+  email            String   @unique
+  passwordHash     String
+  name             String
+  profileCompleted Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   ownedMembers         Member[]              @relation("MemberOwner")
   linkedMembers        Member[]              @relation("MemberLinkedUser")

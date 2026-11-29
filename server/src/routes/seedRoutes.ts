@@ -20,8 +20,7 @@ export async function runDatabaseSeed() {
       email: 'eleanor@rootsconnect.local',
       passwordHash,
       name: 'Eleanor Vance',
-      bio: 'Genealogist researching early 20th-century Irish-American migration routes.',
-      originPlaces: JSON.stringify(['County Cork, Ireland', 'Boston, MA'])
+      profileCompleted: true
     }
   });
 
@@ -31,8 +30,7 @@ export async function runDatabaseSeed() {
       email: 'marcus@rootsconnect.local',
       passwordHash,
       name: 'Marcus Vance',
-      bio: 'Architect based in Chicago. Mapping the Vance family diaspora across the Midwest.',
-      originPlaces: JSON.stringify(['Cork, Ireland', 'Chicago, IL', 'Boston, MA'])
+      profileCompleted: true
     }
   });
 
@@ -42,8 +40,7 @@ export async function runDatabaseSeed() {
       email: 'clara@rootsconnect.local',
       passwordHash,
       name: 'Clara Miller',
-      bio: 'Archivist tracing New England colonial records and maritime heritage.',
-      originPlaces: JSON.stringify(['Dublin, Ireland', 'Salem, MA'])
+      profileCompleted: true
     }
   });
 

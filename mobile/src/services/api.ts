@@ -92,14 +92,7 @@ export const mobileApi = {
     return parseResponse<User>(res, 'Failed to load profile');
   },
 
-  async updateProfile(data: {
-    name?: string;
-    bio?: string;
-    originPlaces?: string[];
-    fatherId?: string | null;
-    motherId?: string | null;
-    spouseId?: string | null;
-  }): Promise<User> {
+  async updateProfile(data: Partial<Member> & { name?: string }): Promise<User> {
     const res = await fetch(`${API_BASE}/auth/profile`, {
       method: 'PUT',
       headers: await getHeaders(),
@@ -159,7 +152,18 @@ export const mobileApi = {
     return parseResponse<UserConnectionItem[]>(res, 'Failed to load connections');
   },
 
-  async getAllUsers(): Promise<Array<{ id: string; name: string; email: string; bio?: string }>> {
+  async getAllUsers(): Promise<
+    Array<{
+      id: string;
+      name: string;
+      email: string;
+      bio?: string;
+      originPlaces?: string[];
+      birthPlace?: string | null;
+      fatherName?: string | null;
+      motherName?: string | null;
+    }>
+  > {
     const res = await fetch(`${API_BASE}/auth/demo-users`);
     return parseResponse(res, 'Failed to load users');
   },

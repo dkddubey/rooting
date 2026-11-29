@@ -19,8 +19,8 @@ export class MatchController {
           OR: [{ user1Id: userId }, { user2Id: userId }]
         },
         include: {
-          user1: { select: { id: true, name: true, email: true, bio: true } },
-          user2: { select: { id: true, name: true, email: true, bio: true } },
+          user1: { select: { id: true, name: true, email: true } },
+          user2: { select: { id: true, name: true, email: true } },
           member1: true,
           member2: true
         },

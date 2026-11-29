@@ -18,8 +18,8 @@ export class ConnectionController {
           OR: [{ requesterId: userId }, { receiverId: userId }]
         },
         include: {
-          requester: { select: { id: true, name: true, email: true, bio: true } },
-          receiver: { select: { id: true, name: true, email: true, bio: true } }
+          requester: { select: { id: true, name: true, email: true } },
+          receiver: { select: { id: true, name: true, email: true } }
         },
         orderBy: { updatedAt: 'desc' }
       });
@@ -469,16 +469,6 @@ export class ConnectionController {
         }
 
         if (!relReq.targetMemberId) {
-          await prisma.user.update({
-            where: { id: relReq.requesterId },
-            data:
-              relReq.role === 'SPOUSE'
-                ? { spouseId: receiverMemberInReqTree.id }
-                : relReq.role === 'FATHER'
-                ? { fatherId: receiverMemberInReqTree.id }
-                : { motherId: receiverMemberInReqTree.id }
-          });
-
           // 2. Reciprocally link in receiver's tree
           const receiverSelfMember = await ConnectionController.ensureMemberForUser(
             relReq.receiverId,
@@ -495,10 +485,6 @@ export class ConnectionController {
           if (relReq.role === 'SPOUSE') {
             await prisma.member.update({ where: { id: receiverSelfMember.id }, data: { spouseId: requesterMemberInRecTree.id } });
             await prisma.member.update({ where: { id: requesterMemberInRecTree.id }, data: { spouseId: receiverSelfMember.id } });
-            await prisma.user.update({
-              where: { id: relReq.receiverId },
-              data: { spouseId: requesterMemberInRecTree.id }
-            });
           } else if (relReq.role === 'FATHER') {
             await prisma.member.update({ where: { id: requesterMemberInRecTree.id }, data: { fatherId: receiverSelfMember.id } });
           } else if (relReq.role === 'MOTHER') {

@@ -84,7 +84,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         members: connMembers,
         canEditTree: Boolean(graph.canEditTree)
       });
-      const targetSelf = connMembers.find(m => m.linkedUserId === conn.otherUser.id);
+      const targetSelf =
+        connMembers.find(m => m.linkedUserId === conn.otherUser.id) ||
+        connMembers.find(m => !m.isRedacted);
       setSelectedMember(targetSelf || connMembers[0] || null);
     } catch (err: any) {
       setConnectionError(err.message || `Could not load ${conn.otherUser.name}'s family tree.`);
@@ -162,7 +164,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
             <div className="font-semibold text-gray-900 text-sm">{user?.name}</div>
             <div className="text-xs text-gray-500 truncate">{user?.email}</div>
-            {user?.bio && <div className="text-xs text-gray-500 mt-1 line-clamp-2">{user.bio}</div>}
+            {user?.member?.bio && <div className="text-xs text-gray-500 mt-1 line-clamp-2">{user.member.bio}</div>}
             {isViewingOther && (
               <button
                 onClick={handleBackToMyTree}
@@ -253,24 +255,43 @@ export const HomePage: React.FC<HomePageProps> = ({
                       Friends ({friendConnections.length})
                     </div>
                     <div className="divide-y divide-gray-50 max-h-40 overflow-y-auto">
-                      {friendConnections.map(c => (
-                        <div key={c.id} className="w-full px-4 py-2.5 flex items-center space-x-2">
-                          <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-800 flex items-center justify-center text-xs font-bold shrink-0">
-                            {c.otherUser.name[0]}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm font-medium text-gray-900 truncate">{c.otherUser.name}</div>
-                            <div className="text-xs text-gray-400">Friend</div>
-                          </div>
-                          <button
-                            onClick={async () => onDeleteConnection(c.id)}
-                            title="Remove friend"
-                            className="p-1 text-gray-300 hover:text-red-600 hover:bg-red-50 rounded transition shrink-0"
+                      {friendConnections.map(c => {
+                        const isActive = viewingConnection?.id === c.otherUser.id;
+                        return (
+                          <div
+                            key={c.id}
+                            className={`w-full px-4 py-2.5 hover:bg-gray-50 transition flex items-center space-x-2 ${
+                              isActive ? 'bg-blue-50' : ''
+                            }`}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
+                            <button
+                              onClick={() => handleSelectFamilyConnection(c)}
+                              disabled={loadingConnection}
+                              className="flex items-center space-x-3 flex-1 min-w-0 text-left"
+                            >
+                              <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-800 flex items-center justify-center text-xs font-bold shrink-0">
+                                {c.otherUser.name[0]}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-sm font-medium text-gray-900 truncate">{c.otherUser.name}</div>
+                                <div className="text-xs text-gray-400">View family tree</div>
+                              </div>
+                              <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-blue-600' : 'text-gray-300'}`} />
+                            </button>
+                            <button
+                              onClick={async e => {
+                                e.stopPropagation();
+                                if (isActive) handleBackToMyTree();
+                                await onDeleteConnection(c.id);
+                              }}
+                              title="Remove friend"
+                              className="p-1 text-gray-300 hover:text-red-600 hover:bg-red-50 rounded transition shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -364,11 +385,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
                     <div className="min-w-0 flex-1 md:pb-1">
                       <h2 className="text-base md:text-xl font-bold text-gray-900 truncate">
-                        {displayMember.firstName} {displayMember.lastName}
-                        {displayMember.maidenName && <span className="text-xs md:text-sm font-normal text-gray-500 ml-1">(née {displayMember.maidenName})</span>}
+                        {displayMember.isRedacted ? 'Private Member' : `${displayMember.firstName} ${displayMember.lastName}`}
+                        {!displayMember.isRedacted && displayMember.maidenName && <span className="text-xs md:text-sm font-normal text-gray-500 ml-1">(née {displayMember.maidenName})</span>}
                       </h2>
                       <div className="flex items-center space-x-2">
-                        <p className="text-xs md:text-sm text-gray-500">{relationLabel(displayMember)}</p>
+                        <p className="text-xs md:text-sm text-gray-500">
+                          {displayMember.isRedacted ? 'Details hidden by privacy settings' : relationLabel(displayMember)}
+                        </p>
                         {!isViewingOther && (
                           <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-600">
                             {displayMember.visibility === 'PRIVATE' ? (
@@ -391,8 +414,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                         )}
                       </div>
                     </div>
-                    {((!isViewingOther && displayMember.ownerUserId === user?.id) ||
-                      (isViewingOther && viewingConnection?.canEditTree && displayMember.visibility !== 'PRIVATE')) && (
+                    {!displayMember.isRedacted &&
+                      ((!isViewingOther && displayMember.ownerUserId === user?.id) ||
+                        (isViewingOther && viewingConnection?.canEditTree && displayMember.visibility !== 'PRIVATE')) && (
                       <div className="ml-auto flex items-center space-x-3">
                         <button
                           onClick={() => onEditMember(displayMember, activeMembers)}

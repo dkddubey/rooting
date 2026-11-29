@@ -3,14 +3,53 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma, config } from '../config/index.js';
 import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import { MemberController } from './memberController.js';
 
 export class AuthController {
   /**
-   * Register a new user
+   * Build authenticated user payload with their linked self-Member record
+   */
+  private static async buildUserPayload(userId: string) {
+    const [user, selfMember] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          profileCompleted: true,
+          createdAt: true
+        }
+      }),
+      prisma.member.findFirst({
+        where: { ownerUserId: userId, linkedUserId: userId },
+        include: {
+          linkedUser: { select: { id: true, name: true, email: true } },
+          father: { select: { id: true, firstName: true, lastName: true } },
+          mother: { select: { id: true, firstName: true, lastName: true } },
+          spouse: { select: { id: true, firstName: true, lastName: true } }
+        }
+      })
+    ]);
+
+    if (!user) return null;
+
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      profileCompleted: Boolean(user.profileCompleted && selfMember) || Boolean(selfMember),
+      member: selfMember || null,
+      createdAt: user.createdAt
+    };
+  }
+
+  /**
+   * Register a new user (self-Member is created on first login / profile completion)
    */
   public static async register(req: Request, res: Response) {
     try {
-      const { email, password, name, bio, originPlaces, gender, birthYear } = req.body;
+      const { email, password, name } = req.body;
 
       if (!email || !password || !name) {
         return res.status(400).json({ error: 'Email, password, and name are required.' });
@@ -27,24 +66,7 @@ export class AuthController {
           email: email.toLowerCase().trim(),
           passwordHash,
           name: name.trim(),
-          bio: bio ? bio.trim() : '',
-          originPlaces: originPlaces ? JSON.stringify(originPlaces) : JSON.stringify([])
-        }
-      });
-
-      // Automatically create and link the user's own Member record
-      const parts = user.name.trim().split(/\s+/);
-      const firstName = parts[0] || user.name;
-      const lastName = parts.slice(1).join(' ') || '';
-      await prisma.member.create({
-        data: {
-          ownerUserId: user.id,
-          linkedUserId: user.id,
-          firstName,
-          lastName,
-          gender: gender ? gender.toLowerCase() : 'other',
-          birthYear: birthYear ? parseInt(birthYear, 10) : null,
-          bio: user.bio || null
+          profileCompleted: false
         }
       });
 
@@ -54,16 +76,11 @@ export class AuthController {
         { expiresIn: '7d' }
       );
 
+      const payload = await AuthController.buildUserPayload(user.id);
       return res.status(201).json({
         message: 'User registered successfully',
         token,
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          bio: user.bio,
-          originPlaces: user.originPlaces ? JSON.parse(user.originPlaces) : []
-        }
+        user: payload
       });
     } catch (error) {
       console.error('Registration error:', error);
@@ -98,16 +115,11 @@ export class AuthController {
         { expiresIn: '7d' }
       );
 
+      const payload = await AuthController.buildUserPayload(user.id);
       return res.json({
         message: 'Logged in successfully',
         token,
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          bio: user.bio,
-          originPlaces: user.originPlaces ? JSON.parse(user.originPlaces) : []
-        }
+        user: payload
       });
     } catch (error) {
       console.error('Login error:', error);
@@ -147,16 +159,11 @@ export class AuthController {
         { expiresIn: '7d' }
       );
 
+      const payload = await AuthController.buildUserPayload(updated.id);
       return res.json({
         message: 'Password updated successfully',
         token,
-        user: {
-          id: updated.id,
-          email: updated.email,
-          name: updated.name,
-          bio: updated.bio,
-          originPlaces: updated.originPlaces ? JSON.parse(updated.originPlaces) : []
-        }
+        user: payload
       });
     } catch (error) {
       console.error('Password reset error:', error);
@@ -172,87 +179,146 @@ export class AuthController {
       const userId = req.user?.userId;
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          email: true,
-          name: true,
-          bio: true,
-          avatarUrl: true,
-          originPlaces: true,
-          fatherId: true,
-          motherId: true,
-          spouseId: true,
-          createdAt: true
-        }
-      });
+      const payload = await AuthController.buildUserPayload(userId);
+      if (!payload) return res.status(404).json({ error: 'User not found' });
 
-      if (!user) return res.status(404).json({ error: 'User not found' });
-
-      return res.json({
-        ...user,
-        originPlaces: user.originPlaces ? JSON.parse(user.originPlaces) : []
-      });
+      return res.json(payload);
     } catch (error) {
       return res.status(500).json({ error: 'Failed to retrieve profile' });
     }
   }
 
   /**
-   * Update current user profile (name, bio, ancestral origin places)
+   * Complete or update user profile (creates or updates the user's self Member record with all Member fields)
    */
   public static async updateProfile(req: AuthenticatedRequest, res: Response) {
     try {
       const userId = req.user?.userId;
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-      const { name, bio, originPlaces, avatarUrl, fatherId, motherId, spouseId } = req.body;
+      const user = await prisma.user.findUnique({ where: { id: userId } });
+      if (!user) return res.status(404).json({ error: 'User not found' });
 
-      const updated = await prisma.user.update({
-        where: { id: userId },
-        data: {
-          name: name ? name.trim() : undefined,
-          bio: bio !== undefined ? bio.trim() : undefined,
-          avatarUrl: avatarUrl !== undefined ? avatarUrl : undefined,
-          originPlaces: originPlaces ? JSON.stringify(originPlaces) : undefined,
-          fatherId: fatherId !== undefined ? fatherId : undefined,
-          motherId: motherId !== undefined ? motherId : undefined,
-          spouseId: spouseId !== undefined ? spouseId : undefined
-        }
-      });
+      const {
+        name,
+        firstName,
+        lastName,
+        maidenName,
+        gender,
+        birthYear,
+        deathYear,
+        birthPlace,
+        deathPlace,
+        bio,
+        photoUrl,
+        visibility,
+        fatherId,
+        motherId,
+        spouseId
+      } = req.body;
 
-      // Sync changes to the user's own Member record
-      const selfMember = await prisma.member.findFirst({
+      const existingSelf = await prisma.member.findFirst({
         where: { ownerUserId: userId, linkedUserId: userId }
       });
-      if (selfMember) {
-        const nameParts = updated.name.trim().split(/\s+/);
-        await prisma.member.update({
-          where: { id: selfMember.id },
+
+      const fallbackParts = (name || user.name || '').trim().split(/\s+/);
+      const nextFirstName = (firstName !== undefined ? String(firstName) : existingSelf?.firstName || fallbackParts[0] || '').trim();
+      const nextLastName = (lastName !== undefined ? String(lastName) : existingSelf?.lastName ?? fallbackParts.slice(1).join(' ')).trim();
+      const nextGender = (gender !== undefined ? String(gender) : existingSelf?.gender || '').toLowerCase();
+
+      if (!nextFirstName || !nextLastName) {
+        return res.status(400).json({ error: 'First Name and Last Name are required.' });
+      }
+      if (!['male', 'female', 'other'].includes(nextGender)) {
+        return res.status(400).json({ error: 'Gender must be male, female, or other.' });
+      }
+
+      const validVisibility =
+        visibility !== undefined && ['PUBLIC', 'CONNECTIONS', 'PRIVATE'].includes(visibility)
+          ? visibility
+          : existingSelf?.visibility || 'CONNECTIONS';
+
+      const resolveValidMemberId = async (candidateId: string | null | undefined, selfId?: string): Promise<string | null> => {
+        if (!candidateId || (selfId && candidateId === selfId)) return null;
+        const found = await prisma.member.findUnique({ where: { id: candidateId }, select: { id: true } });
+        return found ? found.id : null;
+      };
+
+      const nextFatherId = await resolveValidMemberId(
+        fatherId !== undefined ? fatherId : existingSelf?.fatherId,
+        existingSelf?.id
+      );
+      const nextMotherId = await resolveValidMemberId(
+        motherId !== undefined ? motherId : existingSelf?.motherId,
+        existingSelf?.id
+      );
+      const nextSpouseId = await resolveValidMemberId(
+        spouseId !== undefined ? spouseId : existingSelf?.spouseId,
+        existingSelf?.id
+      );
+
+      let savedMember;
+      if (existingSelf) {
+        savedMember = await prisma.member.update({
+          where: { id: existingSelf.id },
           data: {
-            firstName: nameParts[0] || selfMember.firstName,
-            lastName: nameParts.slice(1).join(' ') || '',
-            bio: bio !== undefined ? updated.bio : undefined,
-            fatherId: fatherId !== undefined ? (fatherId || null) : undefined,
-            motherId: motherId !== undefined ? (motherId || null) : undefined,
-            spouseId: spouseId !== undefined ? (spouseId || null) : undefined
+            firstName: nextFirstName,
+            lastName: nextLastName,
+            maidenName: maidenName !== undefined ? (maidenName ? String(maidenName).trim() : null) : existingSelf.maidenName,
+            gender: nextGender,
+            birthYear: birthYear !== undefined ? (birthYear ? parseInt(String(birthYear), 10) : null) : existingSelf.birthYear,
+            deathYear: deathYear !== undefined ? (deathYear ? parseInt(String(deathYear), 10) : null) : existingSelf.deathYear,
+            birthPlace: birthPlace !== undefined ? (birthPlace ? String(birthPlace).trim() : null) : existingSelf.birthPlace,
+            deathPlace: deathPlace !== undefined ? (deathPlace ? String(deathPlace).trim() : null) : existingSelf.deathPlace,
+            bio: bio !== undefined ? (bio ? String(bio).trim() : null) : existingSelf.bio,
+            photoUrl: photoUrl !== undefined ? (photoUrl ? String(photoUrl).trim() : null) : existingSelf.photoUrl,
+            visibility: validVisibility,
+            fatherId: nextFatherId,
+            motherId: nextMotherId,
+            spouseId: nextSpouseId
+          }
+        });
+      } else {
+        savedMember = await prisma.member.create({
+          data: {
+            ownerUserId: userId,
+            linkedUserId: userId,
+            firstName: nextFirstName,
+            lastName: nextLastName,
+            maidenName: maidenName ? String(maidenName).trim() : null,
+            gender: nextGender,
+            birthYear: birthYear ? parseInt(String(birthYear), 10) : null,
+            deathYear: deathYear ? parseInt(String(deathYear), 10) : null,
+            birthPlace: birthPlace ? String(birthPlace).trim() : null,
+            deathPlace: deathPlace ? String(deathPlace).trim() : null,
+            bio: bio ? String(bio).trim() : null,
+            photoUrl: photoUrl ? String(photoUrl).trim() : null,
+            visibility: validVisibility,
+            fatherId: nextFatherId,
+            motherId: nextMotherId,
+            spouseId: nextSpouseId
           }
         });
       }
 
-      return res.json({
-        id: updated.id,
-        email: updated.email,
-        name: updated.name,
-        bio: updated.bio,
-        avatarUrl: updated.avatarUrl,
-        originPlaces: updated.originPlaces ? JSON.parse(updated.originPlaces) : [],
-        fatherId: updated.fatherId,
-        motherId: updated.motherId,
-        spouseId: updated.spouseId,
-        createdAt: updated.createdAt
+      await MemberController.syncMemberRelationships(
+        userId,
+        savedMember.id,
+        savedMember.fatherId,
+        savedMember.motherId,
+        savedMember.spouseId
+      );
+
+      await prisma.user.update({
+        where: { id: userId },
+        data: {
+          name: `${nextFirstName} ${nextLastName}`.trim(),
+          profileCompleted: true
+        }
       });
+
+      const payload = await AuthController.buildUserPayload(userId);
+      return res.json(payload);
     } catch (error) {
       console.error('Update profile error:', error);
       return res.status(500).json({ error: 'Failed to update profile' });
@@ -260,18 +326,87 @@ export class AuthController {
   }
 
   /**
-   * List all platform users (for discovery and search)
+   * List all platform users (for discovery and search by name, birthplace, father or mother name)
    */
   public static async getDemoUsers(req: Request, res: Response) {
     try {
-      const users = await prisma.user.findMany({
-        select: { id: true, name: true, email: true, bio: true, originPlaces: true }
+      const q = String(req.query.q || '').trim().toLowerCase();
+      const nameFilter = String(req.query.name || '').trim().toLowerCase();
+      const birthPlaceFilter = String(req.query.birthPlace || '').trim().toLowerCase();
+      const fatherFilter = String(req.query.fatherName || '').trim().toLowerCase();
+      const motherFilter = String(req.query.motherName || '').trim().toLowerCase();
+
+      const [users, linkedMembers] = await Promise.all([
+        prisma.user.findMany({
+          select: { id: true, name: true, email: true }
+        }),
+        prisma.member.findMany({
+          where: {
+            linkedUserId: { not: null },
+            visibility: { not: 'PRIVATE' }
+          },
+          select: {
+            ownerUserId: true,
+            linkedUserId: true,
+            birthPlace: true,
+            bio: true,
+            father: { select: { firstName: true, lastName: true, visibility: true } },
+            mother: { select: { firstName: true, lastName: true, visibility: true } }
+          }
+        })
+      ]);
+
+      const memberByUserId = new Map<string, typeof linkedMembers[number]>();
+      for (const m of linkedMembers) {
+        if (!m.linkedUserId) continue;
+        const existing = memberByUserId.get(m.linkedUserId);
+        if (!existing || m.ownerUserId === m.linkedUserId) {
+          memberByUserId.set(m.linkedUserId, m);
+        }
+      }
+
+      let formatted = users.map(u => {
+        const selfMember = memberByUserId.get(u.id);
+        const fatherName =
+          selfMember?.father && selfMember.father.visibility !== 'PRIVATE'
+            ? `${selfMember.father.firstName} ${selfMember.father.lastName}`.trim()
+            : null;
+        const motherName =
+          selfMember?.mother && selfMember.mother.visibility !== 'PRIVATE'
+            ? `${selfMember.mother.firstName} ${selfMember.mother.lastName}`.trim()
+            : null;
+
+        return {
+          ...u,
+          bio: selfMember?.bio || null,
+          birthPlace: selfMember?.birthPlace || null,
+          fatherName,
+          motherName
+        };
       });
 
-      const formatted = users.map(u => ({
-        ...u,
-        originPlaces: u.originPlaces ? JSON.parse(u.originPlaces) : []
-      }));
+      if (q || nameFilter || birthPlaceFilter || fatherFilter || motherFilter) {
+        formatted = formatted.filter(u => {
+          const nameVal = `${u.name} ${u.email}`.toLowerCase();
+          const placeVal = (u.birthPlace || '').toLowerCase();
+          const fatherVal = (u.fatherName || '').toLowerCase();
+          const motherVal = (u.motherName || '').toLowerCase();
+
+          if (q) {
+            const matchesAny =
+              nameVal.includes(q) ||
+              placeVal.includes(q) ||
+              fatherVal.includes(q) ||
+              motherVal.includes(q);
+            if (!matchesAny) return false;
+          }
+          if (nameFilter && !nameVal.includes(nameFilter)) return false;
+          if (birthPlaceFilter && !placeVal.includes(birthPlaceFilter)) return false;
+          if (fatherFilter && !fatherVal.includes(fatherFilter)) return false;
+          if (motherFilter && !motherVal.includes(motherFilter)) return false;
+          return true;
+        });
+      }
 
       return res.json(formatted);
     } catch (error) {
@@ -297,15 +432,10 @@ export class AuthController {
         { expiresIn: '7d' }
       );
 
+      const payload = await AuthController.buildUserPayload(user.id);
       return res.json({
         token,
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          bio: user.bio,
-          originPlaces: user.originPlaces ? JSON.parse(user.originPlaces) : []
-        }
+        user: payload
       });
     } catch (error) {
       return res.status(500).json({ error: 'Failed to switch demo user' });

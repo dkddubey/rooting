@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { User } from '../types';
+import { User, Member } from '../types';
 import { mobileApi } from '../services/api';
 
 const TOKEN_KEY = 'rootsconnect_token';
@@ -10,14 +10,7 @@ interface AuthContextType {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (data: { email: string; password: string; name: string; bio?: string; gender?: string; birthYear?: number }) => Promise<void>;
-  updateProfile: (data: {
-    name?: string;
-    bio?: string;
-    originPlaces?: string[];
-    fatherId?: string | null;
-    motherId?: string | null;
-    spouseId?: string | null;
-  }) => Promise<void>;
+  updateProfile: (data: Partial<Member> & { name?: string }) => Promise<void>;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -57,14 +50,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(res.user);
   };
 
-  const updateProfile = async (data: {
-    name?: string;
-    bio?: string;
-    originPlaces?: string[];
-    fatherId?: string | null;
-    motherId?: string | null;
-    spouseId?: string | null;
-  }) => {
+  const updateProfile = async (data: Partial<Member> & { name?: string }) => {
     const updated = await mobileApi.updateProfile(data);
     setUser(updated);
   };

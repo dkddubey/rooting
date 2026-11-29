@@ -24,7 +24,18 @@ export default function App() {
   const [matches, setMatches] = useState<MemberMatchItem[]>([]);
   const [connections, setConnections] = useState<UserConnectionItem[]>([]);
   const [relationshipRequests, setRelationshipRequests] = useState<RelationshipRequestItem[]>([]);
-  const [allUsers, setAllUsers] = useState<Array<{ id: string; name: string; email: string; bio: string }>>([]);
+  const [allUsers, setAllUsers] = useState<
+    Array<{
+      id: string;
+      name: string;
+      email: string;
+      bio: string;
+      originPlaces?: string[];
+      birthPlace?: string | null;
+      fatherName?: string | null;
+      motherName?: string | null;
+    }>
+  >([]);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
@@ -163,6 +174,21 @@ export default function App() {
 
   if (!user) {
     return <LoginPage />;
+  }
+
+  if (user.profileCompleted === false) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Navbar activeTab="profile" setActiveTab={setActiveTab} pendingCount={0} />
+        <ProfilePage
+          isOnboarding
+          members={members}
+          connections={connections}
+          relationshipRequests={relationshipRequests}
+          onDataUpdated={loadData}
+        />
+      </div>
+    );
   }
 
   return (

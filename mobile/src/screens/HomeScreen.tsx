@@ -11,7 +11,7 @@ interface HomeScreenProps {
   connections: UserConnectionItem[];
   onRefresh: () => Promise<void>;
   onOpenAddMember: () => void;
-  onEditMember: (member: Member) => void;
+  onEditMember: (member: Member, treeMembers?: Member[]) => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -36,7 +36,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       ? memberMap.get(selectedMember.id)!
       : selfMember || activeMembers[0] || null;
 
-  const familyConns = connections.filter(c => c.status === 'ACCEPTED' && c.connectionType !== 'FRIEND');
+  const acceptedConns = connections.filter(c => c.status === 'ACCEPTED');
 
   const handleOpenConnectionTree = async (conn: UserConnectionItem) => {
     try {
@@ -48,7 +48,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         members: connMembers,
         canEditTree: Boolean(graph.canEditTree)
       });
-      const targetSelf = connMembers.find(m => m.linkedUserId === conn.otherUser.id);
+      const targetSelf =
+        connMembers.find(m => m.linkedUserId === conn.otherUser.id) ||
+        connMembers.find(m => !m.isRedacted);
       setSelectedMember(targetSelf || connMembers[0] || null);
     } catch (e: any) {
       Alert.alert('Cannot view tree', e.message || 'Not connected.');
@@ -122,21 +124,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </View>
       )}
 
-      {familyConns.length > 0 && !isViewingOther && (
+      {acceptedConns.length > 0 && !isViewingOther && (
         <View style={styles.connCard}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {familyConns.map(c => (
-              <TouchableOpacity
-                key={c.id}
-                onPress={() => handleOpenConnectionTree(c)}
-                style={styles.connItem}
-              >
-                <View style={styles.connAvatar}>
-                  <Text style={styles.connAvatarText}>{c.otherUser.name[0]?.toUpperCase()}</Text>
-                </View>
-                <Text style={styles.connName} numberOfLines={1}>{c.otherUser.name.split(' ')[0]}</Text>
-              </TouchableOpacity>
-            ))}
+            {acceptedConns.map(c => {
+              const isFriend = c.connectionType === 'FRIEND';
+              return (
+                <TouchableOpacity
+                  key={c.id}
+                  onPress={() => handleOpenConnectionTree(c)}
+                  style={styles.connItem}
+                >
+                  <View style={[styles.connAvatar, isFriend && styles.connAvatarFriend]}>
+                    <Text style={[styles.connAvatarText, isFriend && styles.connAvatarTextFriend]}>
+                      {c.otherUser.name[0]?.toUpperCase()}
+                    </Text>
+                  </View>
+                  <Text style={styles.connName} numberOfLines={1}>{c.otherUser.name.split(' ')[0]}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
         </View>
       )}
@@ -149,22 +156,29 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <View style={styles.profileBody}>
               <View style={styles.compactHeader}>
                 <View style={[styles.avatar, { backgroundColor: accentColor }]}>
-                  <Text style={styles.avatarText}>{initials}</Text>
+                  {displayMember.isRedacted ? (
+                    <Ionicons name="lock-closed-outline" size={18} color="#ffffff" />
+                  ) : (
+                    <Text style={styles.avatarText}>{initials}</Text>
+                  )}
                 </View>
                 <View style={styles.infoCol}>
                   <Text style={styles.memberName} numberOfLines={1}>
-                    {displayMember.firstName} {displayMember.lastName}
+                    {displayMember.isRedacted ? 'Private Member' : `${displayMember.firstName} ${displayMember.lastName}`}
                   </Text>
                   <Text style={styles.memberMeta} numberOfLines={1}>
-                    {!isViewingOther && displayMember.linkedUserId === user?.id ? 'You' : 'Member'}
-                    {displayMember.birthYear ? ` · b. ${displayMember.birthYear}` : ''}
-                    {displayMember.birthPlace ? ` · ${displayMember.birthPlace}` : ''}
+                    {displayMember.isRedacted
+                      ? 'Details hidden by privacy settings'
+                      : `${!isViewingOther && displayMember.linkedUserId === user?.id ? 'You' : 'Member'}${
+                          displayMember.birthYear ? ` · b. ${displayMember.birthYear}` : ''
+                        }${displayMember.birthPlace ? ` · ${displayMember.birthPlace}` : ''}`}
                   </Text>
                 </View>
-                {((!isViewingOther && displayMember.ownerUserId === user?.id) ||
-                  (isViewingOther && viewingConn?.canEditTree && displayMember.visibility !== 'PRIVATE')) && (
+                {!displayMember.isRedacted &&
+                  ((!isViewingOther && displayMember.ownerUserId === user?.id) ||
+                    (isViewingOther && viewingConn?.canEditTree && displayMember.visibility !== 'PRIVATE')) && (
                   <View style={styles.headerActions}>
-                    <TouchableOpacity style={styles.iconAction} onPress={() => onEditMember(displayMember)}>
+                    <TouchableOpacity style={styles.iconAction} onPress={() => onEditMember(displayMember, activeMembers)}>
                       <Ionicons name="create-outline" size={18} color="#2563eb" />
                     </TouchableOpacity>
                     {!isViewingOther && displayMember.linkedUserId !== user?.id && (
@@ -176,26 +190,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 )}
               </View>
 
-              <View style={styles.footerRow}>
-                <View style={styles.linkStatusWrap}>
-                  <Ionicons name="link-outline" size={13} color="#64748b" />
-                  <Text style={styles.linkStatus} numberOfLines={1}>
-                    {displayMember.linkedUser ? displayMember.linkedUser.email : 'Not linked to user'}
-                  </Text>
-                  {!isViewingOther && !displayMember.linkedUser && displayMember.ownerUserId === user?.id && (
-                    <TouchableOpacity onPress={() => setShowLinkInput(v => !v)}>
-                      <Text style={styles.actionLink}>{showLinkInput ? 'Cancel' : 'Link'}</Text>
+              {!displayMember.isRedacted && (
+                <View style={styles.footerRow}>
+                  <View style={styles.linkStatusWrap}>
+                    <Ionicons name="link-outline" size={13} color="#64748b" />
+                    <Text style={styles.linkStatus} numberOfLines={1}>
+                      {displayMember.linkedUser ? displayMember.linkedUser.email : 'Not linked to user'}
+                    </Text>
+                    {!isViewingOther && !displayMember.linkedUser && displayMember.ownerUserId === user?.id && (
+                      <TouchableOpacity onPress={() => setShowLinkInput(v => !v)}>
+                        <Text style={styles.actionLink}>{showLinkInput ? 'Cancel' : 'Link'}</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {!isViewingOther && (
+                    <TouchableOpacity style={styles.addBtn} onPress={onOpenAddMember}>
+                      <Ionicons name="add" size={14} color="#ffffff" />
+                      <Text style={styles.addBtnText}>Add Member</Text>
                     </TouchableOpacity>
                   )}
                 </View>
-
-                {!isViewingOther && (
-                  <TouchableOpacity style={styles.addBtn} onPress={onOpenAddMember}>
-                    <Ionicons name="add" size={14} color="#ffffff" />
-                    <Text style={styles.addBtnText}>Add Member</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
+              )}
 
               {showLinkInput && (
                 <View style={styles.linkForm}>
@@ -282,6 +298,8 @@ const styles = StyleSheet.create({
     marginBottom: 2
   },
   connAvatarText: { fontSize: 14, fontWeight: '700', color: '#166534' },
+  connAvatarFriend: { backgroundColor: '#dbeafe', borderColor: '#93c5fd' },
+  connAvatarTextFriend: { color: '#1d4ed8' },
   connName: { fontSize: 10.5, fontWeight: '600', color: '#334155' },
   card: {
     backgroundColor: '#fff',

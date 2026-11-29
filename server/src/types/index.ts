@@ -2,9 +2,7 @@ export interface UserProfile {
   id: string;
   email: string;
   name: string;
-  bio?: string | null;
-  avatarUrl?: string | null;
-  originPlaces?: string[] | null;
+  profileCompleted: boolean;
   createdAt: Date;
 }
 

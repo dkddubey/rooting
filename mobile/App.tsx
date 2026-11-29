@@ -31,9 +31,21 @@ function MainApp() {
   const [members, setMembers] = useState<Member[]>([]);
   const [connections, setConnections] = useState<UserConnectionItem[]>([]);
   const [relRequests, setRelRequests] = useState<RelationshipRequestItem[]>([]);
-  const [allUsers, setAllUsers] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [allUsers, setAllUsers] = useState<
+    Array<{
+      id: string;
+      name: string;
+      email: string;
+      bio?: string;
+      originPlaces?: string[];
+      birthPlace?: string | null;
+      fatherName?: string | null;
+      motherName?: string | null;
+    }>
+  >([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
+  const [editingTreeMembers, setEditingTreeMembers] = useState<Member[] | null>(null);
   const [notifModalOpen, setNotifModalOpen] = useState(false);
   const [dismissedBannerId, setDismissedBannerId] = useState<string | null>(null);
 
@@ -89,6 +101,30 @@ function MainApp() {
 
   if (!user) {
     return <LoginScreen />;
+  }
+
+  if (user.profileCompleted === false) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <View style={styles.brandRow}>
+            <View style={styles.brandIcon}>
+              <Ionicons name="git-branch" size={16} color="#ffffff" />
+            </View>
+            <Text style={styles.headerTitle}>Rooting</Text>
+          </View>
+          <Text style={styles.headerUser} numberOfLines={1}>{user.email}</Text>
+        </View>
+        <View style={styles.body}>
+          <ProfileScreen
+            isOnboarding
+            members={members}
+            connections={connections}
+            onDataUpdated={loadData}
+          />
+        </View>
+      </SafeAreaView>
+    );
   }
 
   const pendingBadge =
@@ -171,11 +207,13 @@ function MainApp() {
             onRefresh={loadData}
             onOpenAddMember={() => {
               setEditingMember(null);
+              setEditingTreeMembers(null);
               setTab('family');
               setShowAddModal(true);
             }}
-            onEditMember={m => {
+            onEditMember={(m, treeMembers) => {
               setEditingMember(m);
+              setEditingTreeMembers(treeMembers || null);
               setTab('family');
               setShowAddModal(true);
             }}
@@ -184,9 +222,14 @@ function MainApp() {
         {tab === 'family' && (
           <FamilyScreen
             members={members}
+            treeMembers={editingTreeMembers || members}
+            connections={connections}
             onRefresh={loadData}
             showAddModal={showAddModal}
-            setShowAddModal={setShowAddModal}
+            setShowAddModal={v => {
+              setShowAddModal(v);
+              if (!v) setEditingTreeMembers(null);
+            }}
             editingMember={editingMember}
             setEditingMember={setEditingMember}
           />
@@ -199,7 +242,13 @@ function MainApp() {
             onRefresh={loadData}
           />
         )}
-        {tab === 'profile' && <ProfileScreen />}
+        {tab === 'profile' && (
+          <ProfileScreen
+            members={members}
+            connections={connections}
+            onDataUpdated={loadData}
+          />
+        )}
       </View>
 
       <View style={styles.bottomNav}>

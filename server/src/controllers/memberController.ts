@@ -7,7 +7,7 @@ export class MemberController {
   /**
    * Helper to keep MemberRelationship table in sync with fatherId/motherId/spouseId
    */
-  private static async syncMemberRelationships(
+  public static async syncMemberRelationships(
     ownerUserId: string,
     memberId: string,
     fatherId?: string | null,
@@ -120,15 +120,42 @@ export class MemberController {
       }
 
       const visibleIds = new Set(visibleRaw.map(m => m.id));
-      const members = visibleRaw.map(m => ({
-        ...m,
-        fatherId: m.fatherId && visibleIds.has(m.fatherId) ? m.fatherId : null,
-        motherId: m.motherId && visibleIds.has(m.motherId) ? m.motherId : null,
-        spouseId: m.spouseId && visibleIds.has(m.spouseId) ? m.spouseId : null,
-        father: m.father && visibleIds.has(m.father.id) ? m.father : null,
-        mother: m.mother && visibleIds.has(m.mother.id) ? m.mother : null,
-        spouse: m.spouse && visibleIds.has(m.spouse.id) ? m.spouse : null
-      }));
+      const redactSummary = (rel: { id: string; firstName: string; lastName: string } | null) => {
+        if (!rel) return null;
+        return visibleIds.has(rel.id) ? rel : { id: rel.id, firstName: 'Private', lastName: 'Member' };
+      };
+
+      const members = rawMembers.map(m => {
+        if (visibleIds.has(m.id)) {
+          return {
+            ...m,
+            isRedacted: false,
+            father: redactSummary(m.father),
+            mother: redactSummary(m.mother),
+            spouse: redactSummary(m.spouse)
+          };
+        }
+        return {
+          ...m,
+          firstName: 'Private',
+          lastName: 'Member',
+          maidenName: null,
+          gender: 'other',
+          birthYear: null,
+          deathYear: null,
+          birthPlace: null,
+          deathPlace: null,
+          bio: null,
+          photoUrl: null,
+          visibility: 'PRIVATE',
+          linkedUserId: null,
+          linkedUser: null,
+          isRedacted: true,
+          father: redactSummary(m.father),
+          mother: redactSummary(m.mother),
+          spouse: redactSummary(m.spouse)
+        };
+      });
 
       const parentMap = new Map<string, string[]>();
       members.forEach(m => {
@@ -449,9 +476,6 @@ export class MemberController {
         prisma.member.updateMany({ where: { fatherId: id }, data: { fatherId: null } }),
         prisma.member.updateMany({ where: { motherId: id }, data: { motherId: null } }),
         prisma.member.updateMany({ where: { spouseId: id }, data: { spouseId: null } }),
-        prisma.user.updateMany({ where: { fatherId: id }, data: { fatherId: null } }),
-        prisma.user.updateMany({ where: { motherId: id }, data: { motherId: null } }),
-        prisma.user.updateMany({ where: { spouseId: id }, data: { spouseId: null } }),
         prisma.memberRelationship.deleteMany({ where: { OR: [{ memberId: id }, { relatedMemberId: id }] } }),
         prisma.relationshipRequest.deleteMany({ where: { targetMemberId: id } }),
         prisma.member.delete({ where: { id } })

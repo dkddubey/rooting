@@ -80,15 +80,7 @@ export const api = {
     return parseResponse<User>(res, 'Failed to load user profile');
   },
 
-  async updateProfile(data: {
-    name?: string;
-    bio?: string;
-    originPlaces?: string[];
-    avatarUrl?: string;
-    fatherId?: string | null;
-    motherId?: string | null;
-    spouseId?: string | null;
-  }): Promise<User> {
+  async updateProfile(data: Partial<Member> & { name?: string }): Promise<User> {
     const res = await fetch(`${API_BASE}/auth/profile`, {
       method: 'PUT',
       headers: getHeaders(),
@@ -97,7 +89,18 @@ export const api = {
     return parseResponse<User>(res, 'Failed to update profile');
   },
 
-  async getDemoUsers(): Promise<Array<{ id: string; name: string; email: string; bio: string; originPlaces?: string[] }>> {
+  async getDemoUsers(): Promise<
+    Array<{
+      id: string;
+      name: string;
+      email: string;
+      bio: string;
+      originPlaces?: string[];
+      birthPlace?: string | null;
+      fatherName?: string | null;
+      motherName?: string | null;
+    }>
+  > {
     const res = await fetch(`${API_BASE}/auth/demo-users`);
     return parseResponse(res, 'Failed to retrieve users');
   },

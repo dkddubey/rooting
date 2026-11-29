@@ -2,11 +2,9 @@ export interface User {
   id: string;
   email: string;
   name: string;
-  bio?: string;
-  originPlaces?: string[];
-  fatherId?: string | null;
-  motherId?: string | null;
-  spouseId?: string | null;
+  profileCompleted?: boolean;
+  member?: Member | null;
+  createdAt?: string;
 }
 
 export interface Member {
@@ -24,6 +22,7 @@ export interface Member {
   deathPlace?: string | null;
   bio?: string | null;
   visibility?: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
+  isRedacted?: boolean;
   fatherId?: string | null;
   motherId?: string | null;
   spouseId?: string | null;
