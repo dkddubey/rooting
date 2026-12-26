@@ -311,12 +311,14 @@ export function yearProximityScore(year1?: number | null, year2?: number | null,
   return { score: 0.0, delta };
 }
 
+import { extractBirthInfoFromDetails } from './memberDetails.js';
+
 /**
  * Full composite matching evaluator
  */
 export function computeCompositeMatch(
-  anc1: { firstName: string; lastName: string; birthYear?: number | null; birthPlace?: string | null },
-  anc2: { firstName: string; lastName: string; birthYear?: number | null; birthPlace?: string | null }
+  anc1: { firstName: string; lastName: string; details?: string | null; birthYear?: number | null; birthPlace?: string | null },
+  anc2: { firstName: string; lastName: string; details?: string | null; birthYear?: number | null; birthPlace?: string | null }
 ): MatchReasonMetrics {
   // 1. Surname similarity
   const lastJw = jaroWinklerSimilarity(anc1.lastName, anc2.lastName);
@@ -339,11 +341,14 @@ export function computeCompositeMatch(
 
   const phoneticMatch = soundexMatch || metaphoneMatch;
 
+  const info1 = extractBirthInfoFromDetails(anc1.details);
+  const info2 = extractBirthInfoFromDetails(anc2.details);
+
   // 3. Birthplace match
-  const birthPlaceMatch = birthplaceSimilarity(anc1.birthPlace, anc2.birthPlace);
+  const birthPlaceMatch = birthplaceSimilarity(anc1.birthPlace ?? info1.birthPlace, anc2.birthPlace ?? info2.birthPlace);
 
   // 4. Year proximity
-  const yearResult = yearProximityScore(anc1.birthYear, anc2.birthYear, 3);
+  const yearResult = yearProximityScore(anc1.birthYear ?? info1.birthYear, anc2.birthYear ?? info2.birthYear, 3);
 
   // Composite Weighted Score:
   // - Name Jaro-Winkler: 45%

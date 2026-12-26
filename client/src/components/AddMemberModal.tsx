@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Member, UserConnectionItem } from '../types/index.js';
 import { X, Sparkles, UserPlus } from 'lucide-react';
+import { RelationSelector } from './RelationSelector.js';
 
 interface AddMemberModalProps {
   isOpen: boolean;
@@ -25,18 +26,14 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
 }) => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [maidenName, setMaidenName] = useState('');
   const [gender, setGender] = useState('male');
-  const [birthYear, setBirthYear] = useState('');
-  const [deathYear, setDeathYear] = useState('');
-  const [birthPlace, setBirthPlace] = useState('');
-  const [deathPlace, setDeathPlace] = useState('');
-  const [bio, setBio] = useState('');
+  const [details, setDetails] = useState('');
   const [visibility, setVisibility] = useState<'PUBLIC' | 'CONNECTIONS' | 'PRIVATE'>('CONNECTIONS');
   const [linkedUserId, setLinkedUserId] = useState('');
   const [fatherId, setFatherId] = useState('');
   const [motherId, setMotherId] = useState('');
   const [spouseId, setSpouseId] = useState('');
+  const [childrenIds, setChildrenIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -44,28 +41,23 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
     if (editingMember) {
       setFirstName(editingMember.firstName);
       setLastName(editingMember.lastName);
-      setMaidenName(editingMember.maidenName || '');
       setGender(editingMember.gender || 'male');
-      setBirthYear(editingMember.birthYear ? String(editingMember.birthYear) : '');
-      setDeathYear(editingMember.deathYear ? String(editingMember.deathYear) : '');
-      setBirthPlace(editingMember.birthPlace || '');
-      setDeathPlace(editingMember.deathPlace || '');
-      setBio(editingMember.bio || '');
+      setDetails(editingMember.details || '');
       setVisibility(editingMember.visibility || 'CONNECTIONS');
       setLinkedUserId(editingMember.linkedUserId || '');
       setFatherId(editingMember.fatherId || '');
       setMotherId(editingMember.motherId || '');
       setSpouseId(editingMember.spouseId || '');
+      setChildrenIds(
+        existingMembers
+          .filter(m => m.fatherId === editingMember.id || m.motherId === editingMember.id)
+          .map(m => m.id)
+      );
     } else if (initialParent) {
       setFirstName('');
       setLastName(initialParent.lastName);
-      setMaidenName('');
       setGender('male');
-      setBirthYear('');
-      setDeathYear('');
-      setBirthPlace(initialParent.birthPlace || '');
-      setDeathPlace('');
-      setBio('');
+      setDetails('');
       setVisibility('CONNECTIONS');
       setLinkedUserId('');
       if (initialParent.gender === 'male') {
@@ -76,21 +68,18 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
         setFatherId('');
       }
       setSpouseId('');
+      setChildrenIds([]);
     } else {
       setFirstName('');
       setLastName('');
-      setMaidenName('');
       setGender('male');
-      setBirthYear('');
-      setDeathYear('');
-      setBirthPlace('');
-      setDeathPlace('');
-      setBio('');
+      setDetails('');
       setVisibility('CONNECTIONS');
       setLinkedUserId('');
       setFatherId('');
       setMotherId('');
       setSpouseId('');
+      setChildrenIds([]);
     }
     setError('');
   }, [editingMember, initialParent, isOpen]);
@@ -115,18 +104,14 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
       await onSave({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        maidenName: maidenName.trim() || null,
         gender,
-        birthYear: birthYear ? parseInt(birthYear, 10) : null,
-        deathYear: deathYear ? parseInt(deathYear, 10) : null,
-        birthPlace: birthPlace.trim() || null,
-        deathPlace: deathPlace.trim() || null,
-        bio: bio.trim() || null,
+        details: details.trim() || null,
         visibility,
         linkedUserId: linkedUserId || null,
         fatherId: isUserFather ? editingMember?.fatherId || null : fatherId || null,
         motherId: isUserMother ? editingMember?.motherId || null : motherId || null,
-        spouseId: isUserSpouse ? editingMember?.spouseId || null : spouseId || null
+        spouseId: isUserSpouse ? editingMember?.spouseId || null : spouseId || null,
+        childrenIds
       });
 
       if (onSendRelationshipRequest) {
@@ -144,18 +129,6 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
   };
 
   const acceptedConnections = connections.filter(c => c.status === 'ACCEPTED');
-
-  const potentialFathers = existingMembers.filter(
-    m => (!editingMember || m.id !== editingMember.id) && (m.gender === 'male' || m.gender === 'other')
-  );
-
-  const potentialMothers = existingMembers.filter(
-    m => (!editingMember || m.id !== editingMember.id) && (m.gender === 'female' || m.gender === 'other')
-  );
-
-  const potentialSpouses = existingMembers.filter(
-    m => !editingMember || m.id !== editingMember.id
-  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
@@ -214,196 +187,65 @@ export const AddMemberModal: React.FC<AddMemberModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Maiden Name (Optional)</label>
-              <input
-                type="text"
-                value={maidenName}
-                onChange={e => setMaidenName(e.target.value)}
-                placeholder="e.g. Sharma"
-                className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
-              <select
-                value={gender}
-                onChange={e => setGender(e.target.value)}
-                className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
-              >
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Birth Year</label>
-              <input
-                type="number"
-                min="1000"
-                max="2030"
-                value={birthYear}
-                onChange={e => setBirthYear(e.target.value)}
-                placeholder="e.g. 1965"
-                className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Death Year (Leave blank if living)</label>
-              <input
-                type="number"
-                min="1000"
-                max="2030"
-                value={deathYear}
-                onChange={e => setDeathYear(e.target.value)}
-                placeholder="Optional"
-                className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Birthplace</label>
-              <input
-                type="text"
-                value={birthPlace}
-                onChange={e => setBirthPlace(e.target.value)}
-                placeholder="e.g. Lucknow, India"
-                className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Death Place</label>
-              <input
-                type="text"
-                value={deathPlace}
-                onChange={e => setDeathPlace(e.target.value)}
-                placeholder="Optional"
-                className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
-              />
-            </div>
-          </div>
-
-          {/* Family Relationships */}
-          <div className="pt-2 border-t border-slate-100 space-y-3">
-            <h4 className="text-xs font-semibold text-slate-800 uppercase tracking-wider">
-              Family Links
-            </h4>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Father</label>
-                <select
-                  value={fatherId}
-                  onChange={e => setFatherId(e.target.value)}
-                  className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
-                >
-                  <option value="">None / Unknown</option>
-                  {potentialFathers.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.firstName} {p.lastName} ({p.birthYear || '?'})
-                    </option>
-                  ))}
-                  {acceptedConnections.length > 0 && (
-                    <optgroup label="Connected Users (sends request)">
-                      {acceptedConnections.map(c => (
-                        <option key={`u-${c.otherUser.id}`} value={`user:${c.otherUser.id}`}>
-                          {c.otherUser.name} (Connection)
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Mother</label>
-                <select
-                  value={motherId}
-                  onChange={e => setMotherId(e.target.value)}
-                  className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
-                >
-                  <option value="">None / Unknown</option>
-                  {potentialMothers.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.firstName} {p.lastName} ({p.birthYear || '?'})
-                    </option>
-                  ))}
-                  {acceptedConnections.length > 0 && (
-                    <optgroup label="Connected Users (sends request)">
-                      {acceptedConnections.map(c => (
-                        <option key={`u-${c.otherUser.id}`} value={`user:${c.otherUser.id}`}>
-                          {c.otherUser.name} (Connection)
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Spouse</label>
-              <select
-                value={spouseId}
-                onChange={e => setSpouseId(e.target.value)}
-                className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
-              >
-                <option value="">None / Not in tree</option>
-                {potentialSpouses.map(s => (
-                  <option key={s.id} value={s.id}>
-                    {s.firstName} {s.lastName} ({s.birthYear || '?'})
-                  </option>
-                ))}
-                {acceptedConnections.length > 0 && (
-                  <optgroup label="Connected Users (sends request)">
-                    {acceptedConnections.map(c => (
-                      <option key={`u-${c.otherUser.id}`} value={`user:${c.otherUser.id}`}>
-                        {c.otherUser.name} (Connection)
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-            </div>
-
-            {/* Optional Linked Application User */}
-            {acceptedConnections.length > 0 && (
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Link to Application User (Optional)
-                </label>
-                <select
-                  value={linkedUserId}
-                  onChange={e => setLinkedUserId(e.target.value)}
-                  className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
-                >
-                  <option value="">Not linked to an application user</option>
-                  {acceptedConnections.map(c => (
-                    <option key={c.otherUser.id} value={c.otherUser.id}>
-                      {c.otherUser.name} ({c.otherUser.email})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
+            <select
+              value={gender}
+              onChange={e => setGender(e.target.value)}
+              className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
+            >
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="other">Other</option>
+            </select>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Notes & Bio</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              About
+            </label>
             <textarea
               rows={2}
-              value={bio}
-              onChange={e => setBio(e.target.value)}
-              placeholder="Optional notes about this family member..."
+              value={details}
+              onChange={e => setDetails(e.target.value)}
+              placeholder="e.g. Née Sharma. Born in 1965 in Lucknow, India. Passed away in 2020."
               className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
             />
           </div>
+
+          <RelationSelector
+            currentMemberId={editingMember?.id}
+            members={existingMembers}
+            connections={connections}
+            value={{ fatherId, motherId, spouseId, childrenIds }}
+            onChange={next => {
+              setFatherId(next.fatherId);
+              setMotherId(next.motherId);
+              setSpouseId(next.spouseId);
+              setChildrenIds(next.childrenIds);
+            }}
+          />
+
+          {/* Optional Linked Application User */}
+          {acceptedConnections.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Link to Application User (Optional)
+              </label>
+              <select
+                value={linkedUserId}
+                onChange={e => setLinkedUserId(e.target.value)}
+                className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-600"
+              >
+                <option value="">Not linked to an application user</option>
+                {acceptedConnections.map(c => (
+                  <option key={c.otherUser.id} value={c.otherUser.id}>
+                    {c.otherUser.name} ({c.otherUser.email})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Who can see this member?</label>

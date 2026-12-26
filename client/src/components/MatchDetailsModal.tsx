@@ -99,31 +99,13 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                 <h4 className="font-bold text-slate-900 text-base">
                   {myMember.firstName} {myMember.lastName}
                 </h4>
-                {myMember.maidenName && (
-                  <p className="text-xs text-slate-500 italic">née {myMember.maidenName}</p>
-                )}
               </div>
 
-              <div className="space-y-1.5 text-xs text-slate-600">
-                <div className="flex items-center space-x-2">
-                  <Calendar className="w-3.5 h-3.5 text-forest-600 shrink-0" />
-                  <span>
-                    Born {myMember.birthYear || 'Unknown'}
-                    {myMember.deathYear ? ` – Died ${myMember.deathYear}` : ''}
-                  </span>
+              {myMember.details && (
+                <div className="flex items-start space-x-2 text-xs text-slate-600">
+                  <MapPin className="w-3.5 h-3.5 text-forest-600 shrink-0 mt-0.5" />
+                  <span>{myMember.details}</span>
                 </div>
-                {myMember.birthPlace && (
-                  <div className="flex items-center space-x-2">
-                    <MapPin className="w-3.5 h-3.5 text-forest-600 shrink-0" />
-                    <span>{myMember.birthPlace}</span>
-                  </div>
-                )}
-              </div>
-
-              {myMember.bio && (
-                <p className="text-[11px] text-slate-500 italic pt-2 border-t border-forest-100">
-                  "{myMember.bio}"
-                </p>
               )}
             </div>
 
@@ -142,31 +124,13 @@ export const MatchDetailsModal: React.FC<MatchDetailsModalProps> = ({
                 <h4 className="font-bold text-slate-900 text-base">
                   {matchedMember.firstName} {matchedMember.lastName}
                 </h4>
-                {matchedMember.maidenName && (
-                  <p className="text-xs text-slate-500 italic">née {matchedMember.maidenName}</p>
-                )}
               </div>
 
-              <div className="space-y-1.5 text-xs text-slate-600">
-                <div className="flex items-center space-x-2">
-                  <Calendar className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>
-                    Born {matchedMember.birthYear || 'Unknown'}
-                    {matchedMember.deathYear ? ` – Died ${matchedMember.deathYear}` : ''}
-                  </span>
+              {matchedMember.details && (
+                <div className="flex items-start space-x-2 text-xs text-slate-600">
+                  <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                  <span>{matchedMember.details}</span>
                 </div>
-                {matchedMember.birthPlace && (
-                  <div className="flex items-center space-x-2">
-                    <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span>{matchedMember.birthPlace}</span>
-                  </div>
-                )}
-              </div>
-
-              {matchedMember.bio && (
-                <p className="text-[11px] text-slate-500 italic pt-2 border-t border-amber-100">
-                  "{matchedMember.bio}"
-                </p>
               )}
             </div>
           </div>

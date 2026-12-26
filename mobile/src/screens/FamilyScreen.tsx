@@ -15,6 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { Member, UserConnectionItem } from '../types';
 import { mobileApi } from '../services/api';
+import { RelationSelector } from '../components/RelationSelector';
+import { MemberTreeView } from '../components/MemberTreeView';
 
 interface FamilyScreenProps {
   members: Member[];
@@ -42,59 +44,89 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
   const { user } = useAuth();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [maidenName, setMaidenName] = useState('');
   const [gender, setGender] = useState<'male' | 'female' | 'other'>('male');
-  const [birthYear, setBirthYear] = useState('');
-  const [deathYear, setDeathYear] = useState('');
-  const [birthPlace, setBirthPlace] = useState('');
-  const [deathPlace, setDeathPlace] = useState('');
-  const [bio, setBio] = useState('');
+  const [details, setDetails] = useState('');
   const [visibility, setVisibility] = useState<'CONNECTIONS' | 'PUBLIC' | 'PRIVATE'>('CONNECTIONS');
   const [fatherId, setFatherId] = useState('');
   const [motherId, setMotherId] = useState('');
   const [spouseId, setSpouseId] = useState('');
-  const [pickerField, setPickerField] = useState<RelationPickerField>(null);
+  const [childrenIds, setChildrenIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+  const [showAboutModal, setShowAboutModal] = useState(false);
+  const [viewingConn, setViewingConn] = useState<{
+    id: string;
+    name: string;
+    members: Member[];
+    canEditTree?: boolean;
+  } | null>(null);
+
+  const isViewingOther = Boolean(viewingConn);
+  const activeMembers = viewingConn ? viewingConn.members : members;
+  const selfMember = !isViewingOther
+    ? activeMembers.find(m => m.linkedUserId === user?.id) || activeMembers[0] || null
+    : activeMembers.find(m => !m.isRedacted) || activeMembers[0] || null;
+  const activeSelected =
+    (selectedMember && activeMembers.find(m => m.id === selectedMember.id)) || selfMember;
+
+  useEffect(() => {
+    setShowAboutModal(false);
+  }, [activeSelected?.id]);
+
+  const handleDoubleSelectMember = async (member: Member) => {
+    if (member.isRedacted || !member.linkedUserId || member.linkedUserId === user?.id) return;
+    const conn = connections.find(c => c.status === 'ACCEPTED' && c.otherUser.id === member.linkedUserId);
+    if (!conn) return;
+    try {
+      const graph = await mobileApi.getTreeGraph(conn.otherUser.id);
+      const connMembers = (graph.nodes || []).map(n => n.data);
+      setViewingConn({
+        id: conn.otherUser.id,
+        name: conn.otherUser.name,
+        members: connMembers,
+        canEditTree: Boolean(graph.canEditTree)
+      });
+      const targetSelf =
+        connMembers.find(m => m.linkedUserId === conn.otherUser.id) ||
+        connMembers.find(m => !m.isRedacted);
+      setSelectedMember(targetSelf || connMembers[0] || null);
+    } catch (e: any) {
+      Alert.alert('Cannot view tree', e.message || 'Not connected.');
+    }
+  };
 
   const availableMembers = treeMembers && treeMembers.length > 0 ? treeMembers : members;
-  const acceptedConnections = connections.filter(c => c.status === 'ACCEPTED');
   const isOwner = !editingMember || editingMember.ownerUserId === user?.id;
 
   useEffect(() => {
     if (editingMember) {
       setFirstName(editingMember.firstName);
       setLastName(editingMember.lastName);
-      setMaidenName(editingMember.maidenName || '');
       setGender((editingMember.gender as 'male' | 'female' | 'other') || 'other');
-      setBirthYear(editingMember.birthYear ? String(editingMember.birthYear) : '');
-      setDeathYear(editingMember.deathYear ? String(editingMember.deathYear) : '');
-      setBirthPlace(editingMember.birthPlace || '');
-      setDeathPlace(editingMember.deathPlace || '');
-      setBio(editingMember.bio || '');
+      setDetails(editingMember.details || '');
       setVisibility(editingMember.visibility || 'CONNECTIONS');
       setFatherId(editingMember.fatherId || '');
       setMotherId(editingMember.motherId || '');
       setSpouseId(editingMember.spouseId || '');
+      setChildrenIds(
+        availableMembers
+          .filter(m => m.fatherId === editingMember.id || m.motherId === editingMember.id)
+          .map(m => m.id)
+      );
     } else {
       setFirstName('');
       setLastName('');
-      setMaidenName('');
       setGender('male');
-      setBirthYear('');
-      setDeathYear('');
-      setBirthPlace('');
-      setDeathPlace('');
-      setBio('');
+      setDetails('');
       setVisibility('CONNECTIONS');
       setFatherId('');
       setMotherId('');
       setSpouseId('');
+      setChildrenIds([]);
     }
-    setPickerField(null);
   }, [editingMember, showAddModal]);
 
   const closeModal = () => {
-    setPickerField(null);
     setShowAddModal(false);
     setEditingMember(null);
   };
@@ -113,17 +145,13 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
       const payload: Partial<Member> = {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        maidenName: maidenName.trim() || null,
         gender,
-        birthYear: birthYear.trim() ? parseInt(birthYear.trim(), 10) : null,
-        deathYear: deathYear.trim() ? parseInt(deathYear.trim(), 10) : null,
-        birthPlace: birthPlace.trim() || null,
-        deathPlace: deathPlace.trim() || null,
-        bio: bio.trim() || null,
+        details: details.trim() || null,
         ...(isOwner ? { visibility } : {}),
         fatherId: isUserFather ? editingMember?.fatherId || null : fatherId || null,
         motherId: isUserMother ? editingMember?.motherId || null : motherId || null,
-        spouseId: isUserSpouse ? editingMember?.spouseId || null : spouseId || null
+        spouseId: isUserSpouse ? editingMember?.spouseId || null : spouseId || null,
+        childrenIds
       };
 
       if (editingMember) {
@@ -171,111 +199,137 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
     ]);
   };
 
-  const potentialFathers = availableMembers.filter(
-    m => (!editingMember || m.id !== editingMember.id) && (m.gender === 'male' || m.gender === 'other')
-  );
-  const potentialMothers = availableMembers.filter(
-    m => (!editingMember || m.id !== editingMember.id) && (m.gender === 'female' || m.gender === 'other')
-  );
-  const potentialSpouses = availableMembers.filter(
-    m => !editingMember || m.id !== editingMember.id
-  );
-
-  const getRelationLabel = (val: string) => {
-    if (!val) return 'None';
-    if (val.startsWith('user:')) {
-      const uid = val.slice(5);
-      const conn = acceptedConnections.find(c => c.otherUser.id === uid);
-      return conn ? `${conn.otherUser.name} (Send Request)` : 'Connected User';
-    }
-    const found = availableMembers.find(m => m.id === val);
-    if (!found) return 'Selected';
-    return `${found.firstName} ${found.lastName}${found.birthYear ? ` (${found.birthYear})` : ''}`;
-  };
-
-  const pickerCandidates =
-    pickerField === 'father'
-      ? potentialFathers
-      : pickerField === 'mother'
-      ? potentialMothers
-      : potentialSpouses;
-
-  const pickerValue =
-    pickerField === 'father' ? fatherId : pickerField === 'mother' ? motherId : spouseId;
-
-  const setPickerValue = (val: string) => {
-    if (pickerField === 'father') setFatherId(val);
-    else if (pickerField === 'mother') setMotherId(val);
-    else if (pickerField === 'spouse') setSpouseId(val);
-    setPickerField(null);
-  };
-
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <View style={styles.fullContainer}>
         <View style={styles.topRow}>
-          <Text style={styles.heading}>Family Members ({members.length})</Text>
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={() => {
-              setEditingMember(null);
-              setShowAddModal(true);
-            }}
-          >
-            <Ionicons name="add" size={16} color="#ffffff" />
-            <Text style={styles.addBtnText}>Add Member</Text>
-          </TouchableOpacity>
+          <Text style={styles.heading}>
+            {isViewingOther ? `${viewingConn?.name}'s Tree` : `Family Tree (${members.length})`}
+          </Text>
+          {isViewingOther ? (
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => {
+                setViewingConn(null);
+                setSelectedMember(null);
+              }}
+            >
+              <Ionicons name="arrow-back" size={14} color="#2563eb" />
+              <Text style={styles.backBtnText}>My Tree</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.addBtn}
+              onPress={() => {
+                setEditingMember(null);
+                setShowAddModal(true);
+              }}
+            >
+              <Ionicons name="add" size={16} color="#ffffff" />
+              <Text style={styles.addBtnText}>Add Member</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
-        {members.map(m => {
-          const isMale = m.gender === 'male';
-          const isFemale = m.gender === 'female';
-          const bg = isMale ? '#dbeafe' : isFemale ? '#ffe4e6' : '#f1f5f9';
-          const fg = isMale ? '#1d4ed8' : isFemale ? '#be123c' : '#334155';
-          const initials = `${m.firstName?.[0] || ''}${m.lastName?.[0] || ''}`.toUpperCase();
-
-          return (
-            <View key={m.id} style={styles.card}>
-              <View style={[styles.avatar, { backgroundColor: bg }]}>
-                <Text style={[styles.avatarText, { color: fg }]}>{initials}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>
-                  {m.firstName} {m.lastName} {m.linkedUserId === user?.id ? '(You)' : ''}
-                </Text>
-                <Text style={styles.meta}>
-                  {m.gender}
-                  {m.birthYear ? ` · b. ${m.birthYear}` : ''}
-                  {m.deathYear ? ` – d. ${m.deathYear}` : ''}
-                  {m.birthPlace ? ` · ${m.birthPlace}` : ''}
-                </Text>
-                <Text style={styles.vis}>
-                  {m.visibility || 'CONNECTIONS'}
-                  {m.linkedUser ? ` · Linked: ${m.linkedUser.email}` : ''}
-                </Text>
-              </View>
-              {m.ownerUserId === user?.id && (
+        {activeSelected ? (
+          <View style={styles.treeWrapper}>
+            <View style={styles.selectedBar}>
+              <Text style={styles.selectedName} numberOfLines={1}>
+                {activeSelected.isRedacted
+                  ? 'Locked'
+                  : `${activeSelected.firstName} ${activeSelected.lastName}${
+                      !isViewingOther && activeSelected.linkedUserId === user?.id ? ' (You)' : ''
+                    }`}
+              </Text>
+              {!activeSelected.isRedacted && (
                 <View style={styles.rowActions}>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setEditingMember(m);
-                      setShowAddModal(true);
-                    }}
-                    style={styles.iconBtn}
-                  >
-                    <Ionicons name="create-outline" size={18} color="#2563eb" />
+                  <TouchableOpacity onPress={() => setShowAboutModal(true)} style={styles.iconBtn}>
+                    <Ionicons name="information-circle-outline" size={18} color="#475569" />
                   </TouchableOpacity>
-                  {m.linkedUserId !== user?.id && (
-                    <TouchableOpacity onPress={() => handleDelete(m)} style={styles.iconBtn}>
-                      <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                  {((!isViewingOther && activeSelected.ownerUserId === user?.id) ||
+                    (isViewingOther && viewingConn?.canEditTree && activeSelected.visibility !== 'PRIVATE')) && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setEditingMember(activeSelected);
+                        setShowAddModal(true);
+                      }}
+                      style={styles.iconBtn}
+                    >
+                      <Ionicons name="create-outline" size={18} color="#2563eb" />
                     </TouchableOpacity>
                   )}
+                  {!isViewingOther &&
+                    activeSelected.ownerUserId === user?.id &&
+                    activeSelected.linkedUserId !== user?.id && (
+                      <TouchableOpacity onPress={() => handleDelete(activeSelected)} style={styles.iconBtn}>
+                        <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                      </TouchableOpacity>
+                    )}
                 </View>
               )}
             </View>
-          );
-        })}
-      </ScrollView>
+            <MemberTreeView
+              members={activeMembers}
+              selectedMember={activeSelected}
+              onSelect={setSelectedMember}
+              onDoubleSelect={handleDoubleSelectMember}
+              showFullTree={true}
+            />
+          </View>
+        ) : (
+          <View style={styles.emptyCard}>
+            <Ionicons name="git-network-outline" size={32} color="#2563eb" />
+            <Text style={styles.emptyTitle}>No family members yet</Text>
+            <Text style={styles.emptySub}>Tap Add Member to start building your family tree.</Text>
+          </View>
+        )}
+      </View>
+
+      <Modal
+        visible={showAboutModal && Boolean(activeSelected)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowAboutModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.aboutCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle} numberOfLines={1}>
+                About {activeSelected ? `${activeSelected.firstName} ${activeSelected.lastName}` : ''}
+              </Text>
+              <TouchableOpacity onPress={() => setShowAboutModal(false)} style={{ padding: 4 }}>
+                <Ionicons name="close" size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 240 }}>
+              <Text style={styles.aboutText}>
+                {activeSelected?.details || 'No details provided yet.'}
+              </Text>
+            </ScrollView>
+            <View style={styles.aboutFooter}>
+              {activeSelected &&
+                !activeSelected.isRedacted &&
+                ((!isViewingOther && activeSelected.ownerUserId === user?.id) ||
+                  (isViewingOther && viewingConn?.canEditTree && activeSelected.visibility !== 'PRIVATE')) && (
+                <TouchableOpacity
+                  style={styles.aboutEditBtn}
+                  onPress={() => {
+                    setShowAboutModal(false);
+                    setEditingMember(activeSelected);
+                    setShowAddModal(true);
+                  }}
+                >
+                  <Ionicons name="create-outline" size={15} color="#ffffff" />
+                  <Text style={styles.aboutEditText}>Edit</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity style={styles.aboutCloseBtn} onPress={() => setShowAboutModal(false)}>
+                <Text style={styles.aboutCloseText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={showAddModal} animationType="slide" transparent onRequestClose={closeModal}>
         <KeyboardAvoidingView
@@ -318,14 +372,6 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
                 </View>
               </View>
 
-              <Text style={styles.fieldLabel}>Maiden Name (Optional)</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. Sharma"
-                value={maidenName}
-                onChangeText={setMaidenName}
-              />
-
               <Text style={styles.fieldLabel}>Gender</Text>
               <View style={styles.segmentRow}>
                 {(['male', 'female', 'other'] as const).map(g => (
@@ -341,49 +387,14 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
                 ))}
               </View>
 
-              <View style={styles.rowTwo}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Birth Year</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="e.g. 1950"
-                    keyboardType="numeric"
-                    value={birthYear}
-                    onChangeText={setBirthYear}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Death Year</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Optional"
-                    keyboardType="numeric"
-                    value={deathYear}
-                    onChangeText={setDeathYear}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.rowTwo}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Birthplace</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="e.g. Delhi, India"
-                    value={birthPlace}
-                    onChangeText={setBirthPlace}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Death Place</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Optional"
-                    value={deathPlace}
-                    onChangeText={setDeathPlace}
-                  />
-                </View>
-              </View>
+              <Text style={styles.fieldLabel}>About</Text>
+              <TextInput
+                style={[styles.input, { minHeight: 68, textAlignVertical: 'top' }]}
+                multiline
+                placeholder="e.g. Née Sharma. Born in 1950 in Delhi, India."
+                value={details}
+                onChangeText={setDetails}
+              />
 
               {isOwner && (
                 <>
@@ -404,41 +415,20 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
                 </>
               )}
 
-              <Text style={styles.fieldLabel}>Family Connections</Text>
-              <TouchableOpacity style={styles.pickerBtn} onPress={() => setPickerField('father')}>
-                <Text style={styles.pickerLabel}>Father</Text>
-                <Text style={styles.pickerValue} numberOfLines={1}>
-                  {getRelationLabel(fatherId)}
-                </Text>
-                <Ionicons name="chevron-down" size={16} color="#64748b" />
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.pickerBtn} onPress={() => setPickerField('mother')}>
-                <Text style={styles.pickerLabel}>Mother</Text>
-                <Text style={styles.pickerValue} numberOfLines={1}>
-                  {getRelationLabel(motherId)}
-                </Text>
-                <Ionicons name="chevron-down" size={16} color="#64748b" />
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.pickerBtn} onPress={() => setPickerField('spouse')}>
-                <Text style={styles.pickerLabel}>Spouse / Partner</Text>
-                <Text style={styles.pickerValue} numberOfLines={1}>
-                  {getRelationLabel(spouseId)}
-                </Text>
-                <Ionicons name="chevron-down" size={16} color="#64748b" />
-              </TouchableOpacity>
-
-              <Text style={styles.fieldLabel}>Biography / Life Story</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                placeholder="Brief story, career, or family notes..."
-                multiline
-                numberOfLines={3}
-                textAlignVertical="top"
-                value={bio}
-                onChangeText={setBio}
+              <RelationSelector
+                currentMemberId={editingMember?.id}
+                members={availableMembers}
+                connections={connections}
+                allowUserRequests={isOwner}
+                value={{ fatherId, motherId, spouseId, childrenIds }}
+                onChange={next => {
+                  setFatherId(next.fatherId);
+                  setMotherId(next.motherId);
+                  setSpouseId(next.spouseId);
+                  setChildrenIds(next.childrenIds);
+                }}
               />
+
             </ScrollView>
 
             <View style={styles.modalActions}>
@@ -452,79 +442,80 @@ export const FamilyScreen: React.FC<FamilyScreenProps> = ({
           </View>
         </KeyboardAvoidingView>
       </Modal>
-
-      {/* Relation Picker Sub-Modal */}
-      <Modal
-        visible={pickerField !== null}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setPickerField(null)}
-      >
-        <View style={styles.pickerOverlay}>
-          <View style={styles.pickerSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                Select {pickerField === 'father' ? 'Father' : pickerField === 'mother' ? 'Mother' : 'Spouse'}
-              </Text>
-              <TouchableOpacity onPress={() => setPickerField(null)}>
-                <Ionicons name="close" size={22} color="#64748b" />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={{ maxHeight: 340 }}>
-              <TouchableOpacity
-                style={[styles.pickerOption, pickerValue === '' && styles.pickerOptionActive]}
-                onPress={() => setPickerValue('')}
-              >
-                <Text style={styles.pickerOptionText}>None</Text>
-                {pickerValue === '' && <Ionicons name="checkmark" size={18} color="#2563eb" />}
-              </TouchableOpacity>
-
-              {pickerCandidates.map(m => (
-                <TouchableOpacity
-                  key={m.id}
-                  style={[styles.pickerOption, pickerValue === m.id && styles.pickerOptionActive]}
-                  onPress={() => setPickerValue(m.id)}
-                >
-                  <Text style={styles.pickerOptionText}>
-                    {m.firstName} {m.lastName}
-                    {m.birthYear ? ` (${m.birthYear})` : ''}
-                  </Text>
-                  {pickerValue === m.id && <Ionicons name="checkmark" size={18} color="#2563eb" />}
-                </TouchableOpacity>
-              ))}
-
-              {isOwner && acceptedConnections.length > 0 && (
-                <>
-                  <Text style={styles.pickerGroupHeader}>Connected Users (Send Request)</Text>
-                  {acceptedConnections.map(c => {
-                    const val = `user:${c.otherUser.id}`;
-                    return (
-                      <TouchableOpacity
-                        key={val}
-                        style={[styles.pickerOption, pickerValue === val && styles.pickerOptionActive]}
-                        onPress={() => setPickerValue(val)}
-                      >
-                        <Text style={styles.pickerOptionText}>
-                          {c.otherUser.name} ({c.otherUser.email})
-                        </Text>
-                        {pickerValue === val && <Ionicons name="checkmark" size={18} color="#2563eb" />}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </>
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#f1f5f9' },
-  content: { padding: 14, gap: 10, paddingBottom: 24 },
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  fullContainer: { flex: 1, padding: 12, gap: 8 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  treeWrapper: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0'
+  },
+  selectedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 6,
+    marginBottom: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9'
+  },
+  selectedName: { flex: 1, fontSize: 13.5, fontWeight: '700', color: '#0f172a', marginRight: 8 },
+  emptyCard: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 6
+  },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  emptySub: { fontSize: 12.5, color: '#64748b', textAlign: 'center' },
+  aboutCard: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 12
+  },
+  aboutText: { fontSize: 13.5, lineHeight: 20, color: '#334155' },
+  aboutFooter: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    paddingTop: 10
+  },
+  aboutEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#2563eb',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8
+  },
+  aboutEditText: { color: '#ffffff', fontSize: 12.5, fontWeight: '600' },
+  aboutCloseBtn: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8
+  },
+  aboutCloseText: { color: '#334155', fontSize: 12.5, fontWeight: '600' },
   heading: { fontSize: 17, fontWeight: '700', color: '#0f172a' },
   addBtn: {
     flexDirection: 'row',
@@ -536,6 +527,18 @@ const styles = StyleSheet.create({
     borderRadius: 10
   },
   addBtnText: { color: '#fff', fontSize: 12.5, fontWeight: '600' },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10
+  },
+  backBtnText: { color: '#2563eb', fontSize: 12, fontWeight: '600' },
   card: {
     backgroundColor: '#fff',
     borderRadius: 14,

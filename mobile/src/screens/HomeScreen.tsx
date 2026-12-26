@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Alert, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { Member, UserConnectionItem } from '../types';
@@ -26,6 +26,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [viewingConn, setViewingConn] = useState<{ id: string; name: string; members: Member[]; canEditTree?: boolean } | null>(null);
   const [linkEmail, setLinkEmail] = useState('');
   const [showLinkInput, setShowLinkInput] = useState(false);
+  const [showAboutModal, setShowAboutModal] = useState(false);
 
   const isViewingOther = Boolean(viewingConn);
   const activeMembers = viewingConn ? viewingConn.members : members;
@@ -35,6 +36,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     selectedMember && memberMap.has(selectedMember.id)
       ? memberMap.get(selectedMember.id)!
       : selfMember || activeMembers[0] || null;
+
+  useEffect(() => {
+    setShowAboutModal(false);
+  }, [displayMember?.id]);
 
   const acceptedConns = connections.filter(c => c.status === 'ACCEPTED');
 
@@ -82,6 +87,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       await onRefresh();
     } catch (e: any) {
       Alert.alert('Link failed', e.message || 'User not found.');
+    }
+  };
+
+  const handleDoubleSelectMember = (member: Member) => {
+    if (member.isRedacted || !member.linkedUserId || member.linkedUserId === user?.id) return;
+    const conn = acceptedConns.find(c => c.otherUser.id === member.linkedUserId);
+    if (conn) {
+      handleOpenConnectionTree(conn);
     }
   };
 
@@ -164,28 +177,34 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </View>
                 <View style={styles.infoCol}>
                   <Text style={styles.memberName} numberOfLines={1}>
-                    {displayMember.isRedacted ? 'Private Member' : `${displayMember.firstName} ${displayMember.lastName}`}
+                    {displayMember.isRedacted ? 'Locked' : `${displayMember.firstName} ${displayMember.lastName}`}
                   </Text>
                   <Text style={styles.memberMeta} numberOfLines={1}>
                     {displayMember.isRedacted
                       ? 'Details hidden by privacy settings'
                       : `${!isViewingOther && displayMember.linkedUserId === user?.id ? 'You' : 'Member'}${
-                          displayMember.birthYear ? ` · b. ${displayMember.birthYear}` : ''
-                        }${displayMember.birthPlace ? ` · ${displayMember.birthPlace}` : ''}`}
+                          displayMember.details ? ` · ${displayMember.details}` : ''
+                        }`}
                   </Text>
                 </View>
-                {!displayMember.isRedacted &&
-                  ((!isViewingOther && displayMember.ownerUserId === user?.id) ||
-                    (isViewingOther && viewingConn?.canEditTree && displayMember.visibility !== 'PRIVATE')) && (
+                {!displayMember.isRedacted && (
                   <View style={styles.headerActions}>
-                    <TouchableOpacity style={styles.iconAction} onPress={() => onEditMember(displayMember, activeMembers)}>
-                      <Ionicons name="create-outline" size={18} color="#2563eb" />
+                    <TouchableOpacity style={styles.iconAction} onPress={() => setShowAboutModal(true)}>
+                      <Ionicons name="information-circle-outline" size={19} color="#475569" />
                     </TouchableOpacity>
-                    {!isViewingOther && displayMember.linkedUserId !== user?.id && (
-                      <TouchableOpacity style={styles.iconAction} onPress={handleDeleteMember}>
-                        <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                    {((!isViewingOther && displayMember.ownerUserId === user?.id) ||
+                      (isViewingOther && viewingConn?.canEditTree && displayMember.visibility !== 'PRIVATE')) && (
+                      <TouchableOpacity style={styles.iconAction} onPress={() => onEditMember(displayMember, activeMembers)}>
+                        <Ionicons name="create-outline" size={18} color="#2563eb" />
                       </TouchableOpacity>
                     )}
+                    {!isViewingOther &&
+                      displayMember.ownerUserId === user?.id &&
+                      displayMember.linkedUserId !== user?.id && (
+                        <TouchableOpacity style={styles.iconAction} onPress={handleDeleteMember}>
+                          <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                        </TouchableOpacity>
+                      )}
                   </View>
                 )}
               </View>
@@ -240,6 +259,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               members={activeMembers}
               selectedMember={displayMember}
               onSelect={setSelectedMember}
+              onDoubleSelect={handleDoubleSelectMember}
+              showFullTree={isViewingOther}
             />
           </View>
         </>
@@ -258,6 +279,51 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </View>
       )}
       </View>
+
+      <Modal
+        visible={showAboutModal && Boolean(displayMember)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowAboutModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle} numberOfLines={1}>
+                About {displayMember ? `${displayMember.firstName} ${displayMember.lastName}` : ''}
+              </Text>
+              <TouchableOpacity onPress={() => setShowAboutModal(false)} style={styles.iconAction}>
+                <Ionicons name="close" size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 240 }}>
+              <Text style={styles.modalBodyText}>
+                {displayMember?.details || 'No details provided yet.'}
+              </Text>
+            </ScrollView>
+            <View style={styles.modalFooter}>
+              {displayMember &&
+                !displayMember.isRedacted &&
+                ((!isViewingOther && displayMember.ownerUserId === user?.id) ||
+                  (isViewingOther && viewingConn?.canEditTree && displayMember.visibility !== 'PRIVATE')) && (
+                  <TouchableOpacity
+                    style={styles.modalEditBtn}
+                    onPress={() => {
+                      setShowAboutModal(false);
+                      onEditMember(displayMember, activeMembers);
+                    }}
+                  >
+                    <Ionicons name="create-outline" size={15} color="#ffffff" />
+                    <Text style={styles.modalEditBtnText}>Edit</Text>
+                  </TouchableOpacity>
+                )}
+              <TouchableOpacity style={styles.modalCloseBtn} onPress={() => setShowAboutModal(false)}>
+                <Text style={styles.modalCloseBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -375,5 +441,58 @@ const styles = StyleSheet.create({
   },
   addBtnText: { color: '#fff', fontSize: 11.5, fontWeight: '600' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
-  sectionTitle: { fontSize: 13.5, fontWeight: '700', color: '#0f172a' }
+  sectionTitle: { fontSize: 13.5, fontWeight: '700', color: '#0f172a' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 12
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingBottom: 10
+  },
+  modalTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: '#0f172a', marginRight: 8 },
+  modalBodyText: { fontSize: 13.5, lineHeight: 20, color: '#334155' },
+  modalFooter: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    paddingTop: 10
+  },
+  modalEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#2563eb',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8
+  },
+  modalEditBtnText: { color: '#ffffff', fontSize: 12.5, fontWeight: '600' },
+  modalCloseBtn: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8
+  },
+  modalCloseBtnText: { color: '#334155', fontSize: 12.5, fontWeight: '600' }
 });

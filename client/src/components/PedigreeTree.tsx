@@ -1,6 +1,6 @@
 import React, { useState, useRef, useLayoutEffect, useCallback, useEffect, useContext } from 'react';
 import { Member } from '../types/index.js';
-import { Lock, Users, ChevronDown, TreePine, RotateCcw } from 'lucide-react';
+import { Lock, Users, ChevronDown, TreePine, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 
 interface DragContextValue {
   getOffset: (id: string) => { dx: number; dy: number };
@@ -22,6 +22,7 @@ interface PedigreeTreeProps {
   onSelect: (member: Member) => void;
   onEdit?: (member: Member) => void;
   highlightedMemberId?: string | null;
+  showFullTree?: boolean;
 }
 
 export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
@@ -29,11 +30,21 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
   selectedNode,
   onSelect,
   onEdit,
-  highlightedMemberId
+  highlightedMemberId,
+  showFullTree = false
 }) => {
-  const [upLevels, setUpLevels] = useState<number>(2);
-  const [downLevels, setDownLevels] = useState<number>(2);
-  const [showExtended, setShowExtended] = useState<boolean>(false);
+  const [upLevels, setUpLevels] = useState<number>(showFullTree ? 10 : 2);
+  const [downLevels, setDownLevels] = useState<number>(showFullTree ? 10 : 2);
+  const [showExtended, setShowExtended] = useState<boolean>(showFullTree);
+  const [zoom, setZoom] = useState<number>(1);
+  const zoomRef = useRef<number>(1);
+  zoomRef.current = zoom;
+
+  useEffect(() => {
+    setUpLevels(showFullTree ? 10 : 2);
+    setDownLevels(showFullTree ? 10 : 2);
+    setShowExtended(showFullTree);
+  }, [showFullTree]);
   const [nodeOffsets, setNodeOffsets] = useState<Record<string, { dx: number; dy: number }>>({});
   const [nodeSizes, setNodeSizes] = useState<Record<string, { w: number; h: number }>>({});
 
@@ -110,6 +121,7 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
     if (!container) return;
     const cRect = container.getBoundingClientRect();
     if (cRect.width === 0 || cRect.height === 0) return;
+    const scale = zoom || 1;
 
     type Box = { left: number; right: number; top: number; bottom: number; cx: number; cy: number };
     const rects = new Map<string, Box>();
@@ -118,10 +130,10 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
       if (!container.contains(el)) return;
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) return;
-      const left = r.left - cRect.left;
-      const right = r.right - cRect.left;
-      const top = r.top - cRect.top;
-      const bottom = r.bottom - cRect.top;
+      const left = (r.left - cRect.left) / scale;
+      const right = (r.right - cRect.left) / scale;
+      const top = (r.top - cRect.top) / scale;
+      const bottom = (r.bottom - cRect.top) / scale;
       rects.set(id, {
         left,
         right,
@@ -213,12 +225,12 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
     }
 
     setSvgOverlay({
-      width: cRect.width,
-      height: cRect.height,
+      width: cRect.width / scale,
+      height: cRect.height / scale,
       paths,
       dashedLines
     });
-  }, [members, selectedNode.id, upLevels, downLevels, showExtended, spouse?.id]);
+  }, [members, selectedNode.id, upLevels, downLevels, showExtended, spouse?.id, zoom]);
 
   useLayoutEffect(() => {
     recomputeConnectors();
@@ -253,13 +265,14 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
       const el = nodeRefs.current.get(id);
       const rect = el?.getBoundingClientRect();
       const currentSize = nodeSizes[id];
+      const scale = zoomRef.current || 1;
       resizeStateRef.current = {
         id,
         edge,
         startX: e.clientX,
         startY: e.clientY,
-        origW: currentSize?.w ?? (rect ? Math.round(rect.width) : 170),
-        origH: currentSize?.h ?? (rect ? Math.round(rect.height) : 60)
+        origW: currentSize?.w ?? (rect ? Math.round(rect.width / scale) : 170),
+        origH: currentSize?.h ?? (rect ? Math.round(rect.height / scale) : 60)
       };
     },
     [nodeSizes]
@@ -267,10 +280,11 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
 
   useEffect(() => {
     const handleMove = (e: PointerEvent) => {
+      const scale = zoomRef.current || 1;
       const rs = resizeStateRef.current;
       if (rs) {
-        const deltaX = e.clientX - rs.startX;
-        const deltaY = e.clientY - rs.startY;
+        const deltaX = (e.clientX - rs.startX) / scale;
+        const deltaY = (e.clientY - rs.startY) / scale;
         const nextW =
           rs.edge === 'right' || rs.edge === 'corner'
             ? Math.max(115, Math.min(340, Math.round(rs.origW + deltaX)))
@@ -288,8 +302,8 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
 
       const ds = dragStateRef.current;
       if (!ds) return;
-      const deltaX = e.clientX - ds.startX;
-      const deltaY = e.clientY - ds.startY;
+      const deltaX = (e.clientX - ds.startX) / scale;
+      const deltaY = (e.clientY - ds.startY) / scale;
       if (!ds.moved && Math.hypot(deltaX, deltaY) < 4) return;
       ds.moved = true;
       setNodeOffsets(prev => ({
@@ -432,6 +446,34 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
               <span>Reset Layout</span>
             </button>
           )}
+          <div className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-1 py-0.5 text-[11px] font-semibold text-gray-600">
+            <button
+              type="button"
+              onClick={() => setZoom(z => Math.max(0.5, +(z - 0.1).toFixed(2)))}
+              className="p-1 rounded-full hover:bg-white hover:text-gray-900 transition"
+              title="Zoom out"
+              aria-label="Zoom out"
+            >
+              <ZoomOut className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom(1)}
+              className="px-1.5 text-[11px] font-mono hover:text-blue-600 transition"
+              title="Reset zoom"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom(z => Math.min(1.6, +(z + 0.1).toFixed(2)))}
+              className="p-1 rounded-full hover:bg-white hover:text-gray-900 transition"
+              title="Zoom in"
+              aria-label="Zoom in"
+            >
+              <ZoomIn className="w-3 h-3" />
+            </button>
+          </div>
         </div>
 
         {/* Top "<" (Up) button to load an extra upper generation */}
@@ -449,24 +491,30 @@ export const PedigreeTree: React.FC<PedigreeTreeProps> = ({
       </div>
 
       {/* Mobile Vertical Tree (fits screen width, scrolls independently) */}
-      <div className="md:hidden flex-1 min-h-0 overflow-y-auto">
-        <MobileVerticalTree
-          selectedNode={selectedNode}
-          spouse={spouse}
-          upLevels={upLevels}
-          downLevels={downLevels}
-          memberMap={memberMap}
-          getChildrenOf={getChildrenOf}
-          getSiblingsOf={getSiblingsOf}
-          showExtended={showExtended}
-          highlightedMemberId={highlightedMemberId}
-          onSelect={onSelect}
-        />
+      <div className="md:hidden flex-1 min-h-0 overflow-auto">
+        <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
+          <MobileVerticalTree
+            selectedNode={selectedNode}
+            spouse={spouse}
+            upLevels={upLevels}
+            downLevels={downLevels}
+            memberMap={memberMap}
+            getChildrenOf={getChildrenOf}
+            getSiblingsOf={getSiblingsOf}
+            showExtended={showExtended}
+            highlightedMemberId={highlightedMemberId}
+            onSelect={onSelect}
+          />
+        </div>
       </div>
 
       {/* Desktop Horizontal Pedigree Canvas */}
-      <div className="hidden md:block overflow-x-auto py-3">
-        <div ref={canvasRef} className="relative min-w-max mx-auto flex flex-col items-center px-4">
+      <div className="hidden md:block overflow-auto py-3">
+        <div
+          ref={canvasRef}
+          style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}
+          className="relative min-w-max mx-auto flex flex-col items-center px-4"
+        >
           {svgOverlay.width > 0 && svgOverlay.height > 0 && (
             <svg
               width={svgOverlay.width}
@@ -847,11 +895,11 @@ function TreeNode({
           {role}
         </div>
         <div className={`text-xs font-semibold truncate ${person.isRedacted && !isSelected ? 'text-gray-500 italic' : ''}`}>
-          {person.isRedacted ? 'Private Member' : `${person.firstName} ${person.lastName}`}
+          {person.isRedacted ? 'Locked' : `${person.firstName} ${person.lastName}`}
         </div>
-        {!person.isRedacted && person.birthYear && (
-          <div className={`text-[10px] ${isSelected ? 'text-blue-100' : 'text-gray-400'}`}>
-            b. {person.birthYear}
+        {!person.isRedacted && person.details && (
+          <div className={`text-[10px] truncate ${isSelected ? 'text-blue-100' : 'text-gray-400'}`}>
+            {person.details}
           </div>
         )}
       </div>

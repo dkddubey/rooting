@@ -12,13 +12,8 @@ export interface MemberData {
   linkedUserId?: string | null;
   firstName: string;
   lastName: string;
-  maidenName?: string | null;
   gender: string;
-  birthYear?: number | null;
-  deathYear?: number | null;
-  birthPlace?: string | null;
-  deathPlace?: string | null;
-  bio?: string | null;
+  details?: string | null;
   photoUrl?: string | null;
   visibility?: string;
   fatherId?: string | null;

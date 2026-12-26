@@ -203,18 +203,14 @@ export class AuthController {
         name,
         firstName,
         lastName,
-        maidenName,
         gender,
-        birthYear,
-        deathYear,
-        birthPlace,
-        deathPlace,
-        bio,
+        details,
         photoUrl,
         visibility,
         fatherId,
         motherId,
-        spouseId
+        spouseId,
+        childrenIds
       } = req.body;
 
       const existingSelf = await prisma.member.findFirst({
@@ -264,13 +260,8 @@ export class AuthController {
           data: {
             firstName: nextFirstName,
             lastName: nextLastName,
-            maidenName: maidenName !== undefined ? (maidenName ? String(maidenName).trim() : null) : existingSelf.maidenName,
             gender: nextGender,
-            birthYear: birthYear !== undefined ? (birthYear ? parseInt(String(birthYear), 10) : null) : existingSelf.birthYear,
-            deathYear: deathYear !== undefined ? (deathYear ? parseInt(String(deathYear), 10) : null) : existingSelf.deathYear,
-            birthPlace: birthPlace !== undefined ? (birthPlace ? String(birthPlace).trim() : null) : existingSelf.birthPlace,
-            deathPlace: deathPlace !== undefined ? (deathPlace ? String(deathPlace).trim() : null) : existingSelf.deathPlace,
-            bio: bio !== undefined ? (bio ? String(bio).trim() : null) : existingSelf.bio,
+            details: details !== undefined ? (details ? String(details).trim() : null) : existingSelf.details,
             photoUrl: photoUrl !== undefined ? (photoUrl ? String(photoUrl).trim() : null) : existingSelf.photoUrl,
             visibility: validVisibility,
             fatherId: nextFatherId,
@@ -285,13 +276,8 @@ export class AuthController {
             linkedUserId: userId,
             firstName: nextFirstName,
             lastName: nextLastName,
-            maidenName: maidenName ? String(maidenName).trim() : null,
             gender: nextGender,
-            birthYear: birthYear ? parseInt(String(birthYear), 10) : null,
-            deathYear: deathYear ? parseInt(String(deathYear), 10) : null,
-            birthPlace: birthPlace ? String(birthPlace).trim() : null,
-            deathPlace: deathPlace ? String(deathPlace).trim() : null,
-            bio: bio ? String(bio).trim() : null,
+            details: details ? String(details).trim() : null,
             photoUrl: photoUrl ? String(photoUrl).trim() : null,
             visibility: validVisibility,
             fatherId: nextFatherId,
@@ -307,6 +293,13 @@ export class AuthController {
         savedMember.fatherId,
         savedMember.motherId,
         savedMember.spouseId
+      );
+
+      await MemberController.syncReciprocalLinks(
+        userId,
+        savedMember,
+        existingSelf?.spouseId,
+        Array.isArray(childrenIds) ? childrenIds : undefined
       );
 
       await prisma.user.update({
@@ -348,8 +341,7 @@ export class AuthController {
           select: {
             ownerUserId: true,
             linkedUserId: true,
-            birthPlace: true,
-            bio: true,
+            details: true,
             father: { select: { firstName: true, lastName: true, visibility: true } },
             mother: { select: { firstName: true, lastName: true, visibility: true } }
           }
@@ -378,8 +370,7 @@ export class AuthController {
 
         return {
           ...u,
-          bio: selfMember?.bio || null,
-          birthPlace: selfMember?.birthPlace || null,
+          details: selfMember?.details || null,
           fatherName,
           motherName
         };
@@ -388,7 +379,7 @@ export class AuthController {
       if (q || nameFilter || birthPlaceFilter || fatherFilter || motherFilter) {
         formatted = formatted.filter(u => {
           const nameVal = `${u.name} ${u.email}`.toLowerCase();
-          const placeVal = (u.birthPlace || '').toLowerCase();
+          const placeVal = (u.details || '').toLowerCase();
           const fatherVal = (u.fatherName || '').toLowerCase();
           const motherVal = (u.motherName || '').toLowerCase();
 

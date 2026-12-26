@@ -14,18 +14,14 @@ export interface Member {
   linkedUser?: { id: string; name: string; email: string } | null;
   firstName: string;
   lastName: string;
-  maidenName?: string | null;
   gender: string;
-  birthYear?: number | null;
-  deathYear?: number | null;
-  birthPlace?: string | null;
-  deathPlace?: string | null;
-  bio?: string | null;
+  details?: string | null;
   visibility?: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
   isRedacted?: boolean;
   fatherId?: string | null;
   motherId?: string | null;
   spouseId?: string | null;
+  childrenIds?: string[];
   father?: { id: string; firstName: string; lastName: string } | null;
   mother?: { id: string; firstName: string; lastName: string } | null;
   spouse?: { id: string; firstName: string; lastName: string } | null;
@@ -40,7 +36,7 @@ export interface UserConnectionItem {
   isRequester: boolean;
   canEditOther?: boolean;
   otherCanEditMe?: boolean;
-  otherUser: { id: string; name: string; email: string; bio?: string };
+  otherUser: { id: string; name: string; email: string };
   createdAt: string;
 }
 

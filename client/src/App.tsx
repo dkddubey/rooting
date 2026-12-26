@@ -29,9 +29,8 @@ export default function App() {
       id: string;
       name: string;
       email: string;
-      bio: string;
       originPlaces?: string[];
-      birthPlace?: string | null;
+      details?: string | null;
       fatherName?: string | null;
       motherName?: string | null;
     }>

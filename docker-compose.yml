@@ -1,0 +1,32 @@
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: rooting-server
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DATABASE_URL: "file:/app/data/dev.db"
+      JWT_SECRET: "${JWT_SECRET:-rootsconnect_docker_secret_key_2026}"
+      CLIENT_ORIGIN: "${CLIENT_ORIGIN:-http://localhost:8080}"
+      MATCH_THRESHOLD: "${MATCH_THRESHOLD:-0.85}"
+    volumes:
+      - rooting_db:/app/data
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: rooting-client
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "8080:80"
+
+volumes:
+  rooting_db:

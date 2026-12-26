@@ -1,12 +1,13 @@
 import { prisma } from '../config/index.js';
 import { KinshipResult } from '../types/index.js';
+import { extractBirthInfoFromDetails } from '../utils/memberDetails.js';
 
 interface MemberNode {
   id: string;
   ownerUserId: string;
   firstName: string;
   lastName: string;
-  birthYear?: number | null;
+  details?: string | null;
   fatherId?: string | null;
   motherId?: string | null;
 }
@@ -108,12 +109,12 @@ export class KinshipService {
   public static async computeKinshipBetweenUsers(user1Id: string, user2Id: string): Promise<KinshipResult> {
     const user1Members = await prisma.member.findMany({
       where: { ownerUserId: user1Id },
-      orderBy: { birthYear: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
 
     const user2Members = await prisma.member.findMany({
       where: { ownerUserId: user2Id },
-      orderBy: { birthYear: 'desc' }
+      orderBy: { createdAt: 'desc' }
     });
 
     if (user1Members.length === 0 || user2Members.length === 0) {
@@ -164,7 +165,7 @@ export class KinshipService {
         return {
           commonMemberId: id,
           commonMemberName: name,
-          commonMemberBirthYear: mem?.birthYear || null,
+          commonMemberBirthYear: extractBirthInfoFromDetails(mem?.details).birthYear,
           depthUser1: data1.depth,
           depthUser2: data2.depth,
           totalDistance: data1.depth + data2.depth,
@@ -190,7 +191,7 @@ export class KinshipService {
         return {
           commonMemberId: matchMem1Id,
           commonMemberName: name,
-          commonMemberBirthYear: mem?.birthYear || null,
+          commonMemberBirthYear: extractBirthInfoFromDetails(mem?.details).birthYear,
           depthUser1: data1.depth,
           depthUser2: data2.depth,
           totalDistance: data1.depth + data2.depth,

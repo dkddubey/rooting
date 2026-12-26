@@ -32,14 +32,12 @@ export class MatchingService {
           {
             firstName: targetMember.firstName,
             lastName: targetMember.lastName,
-            birthYear: targetMember.birthYear,
-            birthPlace: targetMember.birthPlace
+            details: targetMember.details
           },
           {
             firstName: candidate.firstName,
             lastName: candidate.lastName,
-            birthYear: candidate.birthYear,
-            birthPlace: candidate.birthPlace
+            details: candidate.details
           }
         );
 

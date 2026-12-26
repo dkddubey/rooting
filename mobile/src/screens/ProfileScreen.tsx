@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { Member, UserConnectionItem } from '../types';
 import { mobileApi } from '../services/api';
+import { RelationSelector } from '../components/RelationSelector';
 
 interface ProfileScreenProps {
   isOnboarding?: boolean;
@@ -35,18 +36,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [editing, setEditing] = useState(isOnboarding);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [maidenName, setMaidenName] = useState('');
   const [gender, setGender] = useState<'male' | 'female' | 'other'>('male');
-  const [birthYear, setBirthYear] = useState('');
-  const [deathYear, setDeathYear] = useState('');
-  const [birthPlace, setBirthPlace] = useState('');
-  const [deathPlace, setDeathPlace] = useState('');
+  const [details, setDetails] = useState('');
   const [visibility, setVisibility] = useState<'CONNECTIONS' | 'PUBLIC' | 'PRIVATE'>('CONNECTIONS');
-  const [bio, setBio] = useState('');
   const [fatherId, setFatherId] = useState('');
   const [motherId, setMotherId] = useState('');
   const [spouseId, setSpouseId] = useState('');
-  const [pickerField, setPickerField] = useState<RelationPickerField>(null);
+  const [childrenIds, setChildrenIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
   const syncForm = () => {
@@ -54,43 +50,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     const m = user?.member || members.find(x => x.linkedUserId === user?.id) || null;
     setFirstName(m?.firstName || parts[0] || '');
     setLastName(m?.lastName ?? parts.slice(1).join(' '));
-    setMaidenName(m?.maidenName || '');
     setGender((m?.gender as 'male' | 'female' | 'other') || 'male');
-    setBirthYear(m?.birthYear ? String(m.birthYear) : '');
-    setDeathYear(m?.deathYear ? String(m.deathYear) : '');
-    setBirthPlace(m?.birthPlace || '');
-    setDeathPlace(m?.deathPlace || '');
+    setDetails(m?.details || '');
     setVisibility(m?.visibility || 'CONNECTIONS');
-    setBio(m?.bio || '');
     setFatherId(m?.fatherId || '');
     setMotherId(m?.motherId || '');
     setSpouseId(m?.spouseId || '');
+    setChildrenIds(
+      m ? members.filter(x => x.fatherId === m.id || x.motherId === m.id).map(x => x.id) : []
+    );
   };
 
   useEffect(() => {
     syncForm();
     if (isOnboarding) setEditing(true);
   }, [user, members.length, isOnboarding]);
-
-  const acceptedConnections = connections.filter(c => c.status === 'ACCEPTED');
-  const potentialFathers = members.filter(
-    m => (!selfMember || m.id !== selfMember.id) && (m.gender === 'male' || m.gender === 'other')
-  );
-  const potentialMothers = members.filter(
-    m => (!selfMember || m.id !== selfMember.id) && (m.gender === 'female' || m.gender === 'other')
-  );
-  const potentialSpouses = members.filter(m => !selfMember || m.id !== selfMember.id);
-
-  const getRelationLabel = (val: string) => {
-    if (!val) return 'None';
-    if (val.startsWith('user:')) {
-      const uid = val.slice(5);
-      const conn = acceptedConnections.find(c => c.otherUser.id === uid);
-      return conn ? `${conn.otherUser.name} (Send Request)` : 'Connected User';
-    }
-    const found = members.find(m => m.id === val);
-    return found ? `${found.firstName} ${found.lastName}` : 'Selected';
-  };
 
   const handleSave = async () => {
     if (!firstName.trim() || !lastName.trim()) {
@@ -106,17 +80,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       await updateProfile({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        maidenName: maidenName.trim() || null,
         gender,
-        birthYear: birthYear.trim() ? parseInt(birthYear.trim(), 10) : null,
-        deathYear: deathYear.trim() ? parseInt(deathYear.trim(), 10) : null,
-        birthPlace: birthPlace.trim() || null,
-        deathPlace: deathPlace.trim() || null,
+        details: details.trim() || null,
         visibility,
-        bio: bio.trim() || null,
         fatherId: isUserFather ? selfMember?.fatherId || null : fatherId || null,
         motherId: isUserMother ? selfMember?.motherId || null : motherId || null,
-        spouseId: isUserSpouse ? selfMember?.spouseId || null : spouseId || null
+        spouseId: isUserSpouse ? selfMember?.spouseId || null : spouseId || null,
+        childrenIds
       });
 
       if (isUserFather) await mobileApi.sendRelationshipRequest(fatherId.slice(5), 'FATHER', selfMember?.id);
@@ -130,22 +100,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     } finally {
       setSaving(false);
     }
-  };
-
-  const pickerCandidates =
-    pickerField === 'father'
-      ? potentialFathers
-      : pickerField === 'mother'
-      ? potentialMothers
-      : potentialSpouses;
-  const pickerValue =
-    pickerField === 'father' ? fatherId : pickerField === 'mother' ? motherId : spouseId;
-
-  const setPickerValue = (val: string) => {
-    if (pickerField === 'father') setFatherId(val);
-    else if (pickerField === 'mother') setMotherId(val);
-    else if (pickerField === 'spouse') setSpouseId(val);
-    setPickerField(null);
   };
 
   return (
@@ -176,7 +130,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 {selfMember ? `${selfMember.firstName} ${selfMember.lastName}` : user?.name}
               </Text>
               <Text style={styles.email}>{user?.email}</Text>
-              {selfMember?.bio ? <Text style={styles.bio}>{selfMember.bio}</Text> : null}
 
               <View style={styles.infoGrid}>
                 <View style={styles.infoBox}>
@@ -187,18 +140,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <Text style={styles.infoLabel}>Visibility</Text>
                   <Text style={styles.infoVal}>{selfMember?.visibility || 'CONNECTIONS'}</Text>
                 </View>
-                {(selfMember?.birthYear || selfMember?.deathYear) ? (
+                {selfMember?.details ? (
                   <View style={styles.infoBox}>
-                    <Text style={styles.infoLabel}>Years</Text>
-                    <Text style={styles.infoVal}>
-                      {selfMember.birthYear || '?'} – {selfMember.deathYear || 'Present'}
-                    </Text>
-                  </View>
-                ) : null}
-                {selfMember?.birthPlace ? (
-                  <View style={styles.infoBox}>
-                    <Text style={styles.infoLabel}>Birthplace</Text>
-                    <Text style={styles.infoVal}>{selfMember.birthPlace}</Text>
+                    <Text style={styles.infoLabel}>Details</Text>
+                    <Text style={styles.infoVal}>{selfMember.details}</Text>
                   </View>
                 ) : null}
               </View>
@@ -221,9 +166,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </View>
               </View>
 
-              <Text style={styles.fieldLabel}>Maiden Name (Optional)</Text>
-              <TextInput style={styles.input} value={maidenName} onChangeText={setMaidenName} placeholder="Maiden Name" />
-
               <Text style={styles.fieldLabel}>Gender *</Text>
               <View style={styles.segmentRow}>
                 {(['male', 'female', 'other'] as const).map(g => (
@@ -239,39 +181,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 ))}
               </View>
 
-              <View style={styles.rowTwo}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Birth Year</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={birthYear}
-                    onChangeText={setBirthYear}
-                    keyboardType="numeric"
-                    placeholder="e.g. 1990"
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Death Year</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={deathYear}
-                    onChangeText={setDeathYear}
-                    keyboardType="numeric"
-                    placeholder="Optional"
-                  />
-                </View>
-              </View>
-
-              <View style={styles.rowTwo}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Birthplace</Text>
-                  <TextInput style={styles.input} value={birthPlace} onChangeText={setBirthPlace} placeholder="Birthplace" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Death Place</Text>
-                  <TextInput style={styles.input} value={deathPlace} onChangeText={setDeathPlace} placeholder="Optional" />
-                </View>
-              </View>
+              <Text style={styles.fieldLabel}>About</Text>
+              <TextInput
+                style={[styles.input, { minHeight: 68, textAlignVertical: 'top' }]}
+                multiline
+                value={details}
+                onChangeText={setDetails}
+                placeholder="e.g. Born in 1990 in Delhi, India."
+              />
 
               <Text style={styles.fieldLabel}>Visibility</Text>
               <View style={styles.segmentRow}>
@@ -287,34 +204,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </View>
 
               {!isOnboarding && (
-                <>
-                  <Text style={styles.fieldLabel}>Family Links</Text>
-                  <TouchableOpacity style={styles.pickerBtn} onPress={() => setPickerField('father')}>
-                    <Text style={styles.pickerLabel}>Father</Text>
-                    <Text style={styles.pickerValue} numberOfLines={1}>{getRelationLabel(fatherId)}</Text>
-                    <Ionicons name="chevron-down" size={16} color="#64748b" />
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.pickerBtn} onPress={() => setPickerField('mother')}>
-                    <Text style={styles.pickerLabel}>Mother</Text>
-                    <Text style={styles.pickerValue} numberOfLines={1}>{getRelationLabel(motherId)}</Text>
-                    <Ionicons name="chevron-down" size={16} color="#64748b" />
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.pickerBtn} onPress={() => setPickerField('spouse')}>
-                    <Text style={styles.pickerLabel}>Spouse</Text>
-                    <Text style={styles.pickerValue} numberOfLines={1}>{getRelationLabel(spouseId)}</Text>
-                    <Ionicons name="chevron-down" size={16} color="#64748b" />
-                  </TouchableOpacity>
-                </>
+                <RelationSelector
+                  currentMemberId={selfMember?.id}
+                  members={members}
+                  connections={connections}
+                  value={{ fatherId, motherId, spouseId, childrenIds }}
+                  onChange={next => {
+                    setFatherId(next.fatherId);
+                    setMotherId(next.motherId);
+                    setSpouseId(next.spouseId);
+                    setChildrenIds(next.childrenIds);
+                  }}
+                />
               )}
-
-              <Text style={styles.fieldLabel}>Biography / Life Story</Text>
-              <TextInput
-                style={[styles.input, { height: 76, textAlignVertical: 'top' }]}
-                multiline
-                value={bio}
-                onChangeText={setBio}
-                placeholder="Tell your family a little about yourself..."
-              />
 
               <View style={styles.row}>
                 {!isOnboarding && (
@@ -343,58 +245,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <Ionicons name="log-out-outline" size={18} color="#dc2626" />
         <Text style={styles.logoutText}>Log Out</Text>
       </TouchableOpacity>
-
-      <Modal visible={pickerField !== null} animationType="fade" transparent onRequestClose={() => setPickerField(null)}>
-        <View style={styles.pickerOverlay}>
-          <View style={styles.pickerSheet}>
-            <View style={styles.pickerHeader}>
-              <Text style={styles.pickerTitle}>
-                Select {pickerField === 'father' ? 'Father' : pickerField === 'mother' ? 'Mother' : 'Spouse'}
-              </Text>
-              <TouchableOpacity onPress={() => setPickerField(null)}>
-                <Ionicons name="close" size={22} color="#64748b" />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={{ maxHeight: 320 }}>
-              <TouchableOpacity
-                style={[styles.pickerOption, pickerValue === '' && styles.pickerOptionActive]}
-                onPress={() => setPickerValue('')}
-              >
-                <Text style={styles.pickerOptionText}>None</Text>
-                {pickerValue === '' && <Ionicons name="checkmark" size={18} color="#2563eb" />}
-              </TouchableOpacity>
-              {pickerCandidates.map(m => (
-                <TouchableOpacity
-                  key={m.id}
-                  style={[styles.pickerOption, pickerValue === m.id && styles.pickerOptionActive]}
-                  onPress={() => setPickerValue(m.id)}
-                >
-                  <Text style={styles.pickerOptionText}>{m.firstName} {m.lastName}</Text>
-                  {pickerValue === m.id && <Ionicons name="checkmark" size={18} color="#2563eb" />}
-                </TouchableOpacity>
-              ))}
-              {acceptedConnections.length > 0 && (
-                <>
-                  <Text style={styles.pickerGroupHeader}>Connected Users (Send Request)</Text>
-                  {acceptedConnections.map(c => {
-                    const val = `user:${c.otherUser.id}`;
-                    return (
-                      <TouchableOpacity
-                        key={val}
-                        style={[styles.pickerOption, pickerValue === val && styles.pickerOptionActive]}
-                        onPress={() => setPickerValue(val)}
-                      >
-                        <Text style={styles.pickerOptionText}>{c.otherUser.name}</Text>
-                        {pickerValue === val && <Ionicons name="checkmark" size={18} color="#2563eb" />}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </>
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
     </ScrollView>
   );
 };

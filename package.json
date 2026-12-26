@@ -9,7 +9,6 @@
     "dev:mobile": "npm start --prefix mobile",
     "db:push": "npm run db:push --prefix server",
     "db:generate": "npm run db:generate --prefix server",
-    "db:seed": "npm run db:seed --prefix server",
     "build:server": "npm run build --prefix server",
     "build:client": "npm run build --prefix client",
     "build": "npm run build:server && npm run build:client"

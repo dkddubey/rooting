@@ -21,7 +21,7 @@ export const LoginScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [birthYear, setBirthYear] = useState('');
+  const [details, setDetails] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -64,7 +64,7 @@ export const LoginScreen: React.FC = () => {
         email: email.trim(),
         password,
         name: `${firstName.trim()} ${lastName.trim()}`,
-        birthYear: birthYear ? parseInt(birthYear, 10) : undefined
+        details: details.trim() || undefined
       });
     } catch (e: any) {
       setError(e.message || 'Registration failed.');
@@ -164,10 +164,9 @@ export const LoginScreen: React.FC = () => {
               />
               <TextInput
                 style={styles.input}
-                placeholder="Birth year (optional)"
-                keyboardType="numeric"
-                value={birthYear}
-                onChangeText={setBirthYear}
+                placeholder="Details e.g. Born in 1990 in Delhi (optional)"
+                value={details}
+                onChangeText={setDetails}
               />
               <TouchableOpacity
                 style={[styles.btn, loading && styles.btnDisabled]}

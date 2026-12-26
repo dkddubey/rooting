@@ -135,8 +135,8 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
 
                     <p className="text-xs text-slate-500 mt-1">
                       Candidate found in tree of <strong className="text-slate-700">{m.otherUser.name}</strong> •{' '}
-                      Birthplaces: <span className="font-medium text-slate-700">{m.myMember.birthPlace || 'Unknown'}</span> vs{' '}
-                      <span className="font-medium text-slate-700">{m.matchedMember.birthPlace || 'Unknown'}</span>
+                      Details: <span className="font-medium text-slate-700">{m.myMember.details || 'Unknown'}</span> vs{' '}
+                      <span className="font-medium text-slate-700">{m.matchedMember.details || 'Unknown'}</span>
                     </p>
 
                     {/* Algorithmic pills */}

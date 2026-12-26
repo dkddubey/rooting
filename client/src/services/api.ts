@@ -48,7 +48,7 @@ export const api = {
     return parseResponse(res, 'Login failed');
   },
 
-  async register(data: { email: string; password: string; name: string; bio?: string; originPlaces?: string[]; gender?: string; birthYear?: number }) {
+  async register(data: { email: string; password: string; name: string; originPlaces?: string[]; gender?: string; details?: string }) {
     const res = await fetch(`${API_BASE}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -94,9 +94,8 @@ export const api = {
       id: string;
       name: string;
       email: string;
-      bio: string;
       originPlaces?: string[];
-      birthPlace?: string | null;
+      details?: string | null;
       fatherName?: string | null;
       motherName?: string | null;
     }>

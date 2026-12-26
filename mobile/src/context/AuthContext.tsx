@@ -9,7 +9,7 @@ interface AuthContextType {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (data: { email: string; password: string; name: string; bio?: string; gender?: string; birthYear?: number }) => Promise<void>;
+  register: (data: { email: string; password: string; name: string; gender?: string; details?: string }) => Promise<void>;
   updateProfile: (data: Partial<Member> & { name?: string }) => Promise<void>;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
@@ -44,7 +44,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(res.user);
   };
 
-  const register = async (data: { email: string; password: string; name: string; bio?: string; gender?: string; birthYear?: number }) => {
+  const register = async (data: { email: string; password: string; name: string; gender?: string; details?: string }) => {
     const res = await mobileApi.register(data);
     await AsyncStorage.setItem(TOKEN_KEY, res.token);
     setUser(res.user);

@@ -8,12 +8,15 @@ const MobileDragContext = React.createContext<{
   setOffset: (id: string, dx: number, dy: number) => void;
   getSize: (id: string) => { w?: number; h?: number };
   setSize: (id: string, w: number, h: number) => void;
+  onDoubleSelect?: (member: Member) => void;
 } | null>(null);
 
 interface MemberTreeViewProps {
   members: Member[];
   selectedMember: Member;
   onSelect: (member: Member) => void;
+  onDoubleSelect?: (member: Member) => void;
+  showFullTree?: boolean;
 }
 
 interface BoxRect {
@@ -36,11 +39,20 @@ interface LineSegment {
 export const MemberTreeView: React.FC<MemberTreeViewProps> = ({
   members,
   selectedMember,
-  onSelect
+  onSelect,
+  onDoubleSelect,
+  showFullTree = false
 }) => {
-  const [upLevels, setUpLevels] = useState(2);
-  const [downLevels, setDownLevels] = useState(2);
-  const [showExtended, setShowExtended] = useState(false);
+  const [upLevels, setUpLevels] = useState(showFullTree ? 10 : 2);
+  const [downLevels, setDownLevels] = useState(showFullTree ? 10 : 2);
+  const [showExtended, setShowExtended] = useState(showFullTree);
+  const [zoom, setZoom] = useState(1);
+
+  useEffect(() => {
+    setUpLevels(showFullTree ? 10 : 2);
+    setDownLevels(showFullTree ? 10 : 2);
+    setShowExtended(showFullTree);
+  }, [showFullTree]);
   const [nodeOffsets, setNodeOffsets] = useState<Record<string, { dx: number; dy: number }>>({});
   const [nodeSizes, setNodeSizes] = useState<Record<string, { w: number; h: number }>>({});
   const offsetsRef = useRef<Record<string, { dx: number; dy: number }>>({});
@@ -263,7 +275,7 @@ export const MemberTreeView: React.FC<MemberTreeViewProps> = ({
   useEffect(() => {
     const id = requestAnimationFrame(() => recomputeLines());
     return () => cancelAnimationFrame(id);
-  }, [recomputeLines, nodeOffsets, nodeSizes]);
+  }, [recomputeLines, nodeOffsets, nodeSizes, zoom]);
 
   const dragCtxValue = useMemo(
     () => ({
@@ -274,9 +286,10 @@ export const MemberTreeView: React.FC<MemberTreeViewProps> = ({
       getSize: (id: string) => sizesRef.current[id] || {},
       setSize: (id: string, w: number, h: number) => {
         setNodeSizes(prev => ({ ...prev, [id]: { w, h } }));
-      }
+      },
+      onDoubleSelect
     }),
-    []
+    [onDoubleSelect]
   );
   const hasOffsets = Object.keys(nodeOffsets).length > 0 || Object.keys(nodeSizes).length > 0;
 
@@ -366,6 +379,26 @@ export const MemberTreeView: React.FC<MemberTreeViewProps> = ({
               <Text style={styles.resetBtnText}>Reset</Text>
             </TouchableOpacity>
           )}
+
+          <View style={styles.zoomGroup}>
+            <TouchableOpacity
+              onPress={() => setZoom(z => Math.max(0.6, +(z - 0.15).toFixed(2)))}
+              style={styles.zoomBtn}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="remove" size={13} color="#334155" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setZoom(1)} activeOpacity={0.7}>
+              <Text style={styles.zoomText}>{Math.round(zoom * 100)}%</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setZoom(z => Math.min(1.5, +(z + 0.15).toFixed(2)))}
+              style={styles.zoomBtn}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="add" size={13} color="#334155" />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {hasMoreUp && (
@@ -392,7 +425,7 @@ export const MemberTreeView: React.FC<MemberTreeViewProps> = ({
           <View
             ref={treeRootRef}
             onLayout={() => recomputeLines()}
-            style={styles.treeRoot}
+            style={[styles.treeRoot, { transform: [{ scale: zoom }] }]}
           >
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               {segments.map((seg, i) => (
@@ -733,6 +766,7 @@ function NodeCard({
   const cornerResize = useMemo(() => makeResizeResponder('corner'), [drag, person.id]);
 
   const isSelected = person.id === selectedId;
+  const lastTapRef = useRef(0);
   const initials = `${person.firstName?.[0] || ''}${person.lastName?.[0] || ''}`.toUpperCase();
   const isMale = person.gender === 'male';
   const isFemale = person.gender === 'female';
@@ -760,7 +794,16 @@ function NodeCard({
       style={{ transform: [{ translateX: offset.dx }, { translateY: offset.dy }] }}
     >
       <TouchableOpacity
-        onPress={() => onSelect(person)}
+        onPress={() => {
+          const now = Date.now();
+          if (isSelected && now - lastTapRef.current < 400) {
+            lastTapRef.current = 0;
+            drag?.onDoubleSelect?.(person);
+            return;
+          }
+          lastTapRef.current = now;
+          onSelect(person);
+        }}
         style={[
           styles.node,
           isSelected ? styles.nodeSelected : styles.nodeDefault,
@@ -779,10 +822,10 @@ function NodeCard({
         <View style={styles.nodeBody}>
           <Text style={[styles.roleText, isSelected && styles.roleTextSelected]}>{role.toUpperCase()}</Text>
           <Text style={[styles.nameText, isSelected && styles.nameTextSelected]} numberOfLines={1}>
-            {person.isRedacted ? 'Private Member' : `${person.firstName} ${person.lastName}`}
+            {person.isRedacted ? 'Locked' : `${person.firstName} ${person.lastName}`}
           </Text>
-          {!person.isRedacted && person.birthYear ? (
-            <Text style={[styles.yearText, isSelected && styles.roleTextSelected]}>b. {person.birthYear}</Text>
+          {!person.isRedacted && person.details ? (
+            <Text style={[styles.yearText, isSelected && styles.roleTextSelected]} numberOfLines={1}>{person.details}</Text>
           ) : null}
         </View>
       </TouchableOpacity>
@@ -922,5 +965,18 @@ const styles = StyleSheet.create({
   nameTextSelected: { color: '#ffffff' },
   yearText: { fontSize: 10, color: '#64748b', marginTop: 1 },
   emptyBox: { padding: 16, alignItems: 'center' },
-  emptyText: { fontSize: 12.5, color: '#64748b', textAlign: 'center' }
+  emptyText: { fontSize: 12.5, color: '#64748b', textAlign: 'center' },
+  zoomGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 999,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    gap: 4
+  },
+  zoomBtn: { padding: 3 },
+  zoomText: { fontSize: 10.5, fontWeight: '700', color: '#475569', minWidth: 32, textAlign: 'center' }
 });

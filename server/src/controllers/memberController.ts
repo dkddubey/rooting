@@ -42,6 +42,99 @@ export class MemberController {
   }
 
   /**
+   * Keep reciprocal spouse & parent-child links in sync on both members
+   */
+  public static async syncReciprocalLinks(
+    ownerUserId: string,
+    member: { id: string; gender: string; spouseId?: string | null },
+    previousSpouseId?: string | null,
+    childrenIds?: string[]
+  ) {
+    if (previousSpouseId && previousSpouseId !== member.spouseId) {
+      await prisma.member.updateMany({
+        where: { id: previousSpouseId, spouseId: member.id },
+        data: { spouseId: null }
+      });
+    }
+    if (member.spouseId) {
+      await prisma.member.updateMany({
+        where: { id: member.spouseId },
+        data: { spouseId: member.id }
+      });
+    }
+
+    if (Array.isArray(childrenIds)) {
+      const validChildIds = Array.from(new Set(childrenIds.filter(cid => cid && cid !== member.id)));
+      const parentField = member.gender === 'female' ? 'motherId' : 'fatherId';
+      const otherParentField = member.gender === 'female' ? 'fatherId' : 'motherId';
+
+      await prisma.member.updateMany({
+        where: {
+          ownerUserId,
+          [parentField]: member.id,
+          id: { notIn: validChildIds }
+        },
+        data: { [parentField]: null }
+      });
+      await prisma.member.updateMany({
+        where: {
+          ownerUserId,
+          [otherParentField]: member.id,
+          id: { notIn: validChildIds }
+        },
+        data: { [otherParentField]: null }
+      });
+
+      if (validChildIds.length > 0) {
+        await prisma.member.updateMany({
+          where: { id: { in: validChildIds }, ownerUserId },
+          data: { [parentField]: member.id }
+        });
+      }
+    }
+  }
+
+  /**
+   * Overlay live profile data from each linked user's original self-Member so trees never show stale copies
+   */
+  public static async overlayLinkedOriginalProfiles<
+    T extends { ownerUserId: string; linkedUserId?: string | null; isRedacted?: boolean; [key: string]: any }
+  >(members: T[], viewerUserId?: string): Promise<T[]> {
+    const linkedIds = Array.from(
+      new Set(
+        members
+          .filter(m => m.linkedUserId && m.linkedUserId !== m.ownerUserId && !m.isRedacted)
+          .map(m => m.linkedUserId as string)
+      )
+    );
+    if (linkedIds.length === 0) return members;
+
+    const originals = await prisma.member.findMany({
+      where: {
+        OR: linkedIds.map(uid => ({ ownerUserId: uid, linkedUserId: uid }))
+      }
+    });
+    const originalByUserId = new Map(originals.map(o => [o.ownerUserId, o]));
+
+    return members.map(m => {
+      if (!m.linkedUserId || m.linkedUserId === m.ownerUserId || m.isRedacted) return m;
+      const orig = originalByUserId.get(m.linkedUserId);
+      if (!orig) return m;
+      if (orig.visibility === 'PRIVATE' && viewerUserId && orig.ownerUserId !== viewerUserId) {
+        return m;
+      }
+      return {
+        ...m,
+        firstName: orig.firstName,
+        lastName: orig.lastName,
+        gender: orig.gender,
+        details: orig.details,
+        photoUrl: orig.photoUrl
+      };
+    });
+  }
+
+  /**
    * Get all members owned by current user
    */
   public static async getMyMembers(req: AuthenticatedRequest, res: Response) {
@@ -57,10 +150,11 @@ export class MemberController {
           mother: { select: { id: true, firstName: true, lastName: true } },
           spouse: { select: { id: true, firstName: true, lastName: true } }
         },
-        orderBy: [{ birthYear: 'asc' }, { lastName: 'asc' }]
+        orderBy: [{ createdAt: 'asc' }, { lastName: 'asc' }]
       });
 
-      return res.json(members);
+      const enriched = await MemberController.overlayLinkedOriginalProfiles(members, userId);
+      return res.json(enriched);
     } catch (error) {
       console.error('Error fetching members:', error);
       return res.status(500).json({ error: 'Failed to retrieve family members' });
@@ -105,7 +199,7 @@ export class MemberController {
           mother: { select: { id: true, firstName: true, lastName: true } },
           spouse: { select: { id: true, firstName: true, lastName: true } }
         },
-        orderBy: { birthYear: 'asc' }
+        orderBy: { createdAt: 'asc' }
       });
 
       const visibleRaw =
@@ -125,37 +219,35 @@ export class MemberController {
         return visibleIds.has(rel.id) ? rel : { id: rel.id, firstName: 'Private', lastName: 'Member' };
       };
 
-      const members = rawMembers.map(m => {
-        if (visibleIds.has(m.id)) {
+      const members = await MemberController.overlayLinkedOriginalProfiles(
+        rawMembers.map(m => {
+          if (visibleIds.has(m.id)) {
+            return {
+              ...m,
+              isRedacted: false,
+              father: redactSummary(m.father),
+              mother: redactSummary(m.mother),
+              spouse: redactSummary(m.spouse)
+            };
+          }
           return {
             ...m,
-            isRedacted: false,
+            firstName: 'Private',
+            lastName: 'Member',
+            gender: 'other',
+            details: null,
+            photoUrl: null,
+            visibility: 'PRIVATE',
+            linkedUserId: null,
+            linkedUser: null,
+            isRedacted: true,
             father: redactSummary(m.father),
             mother: redactSummary(m.mother),
             spouse: redactSummary(m.spouse)
           };
-        }
-        return {
-          ...m,
-          firstName: 'Private',
-          lastName: 'Member',
-          maidenName: null,
-          gender: 'other',
-          birthYear: null,
-          deathYear: null,
-          birthPlace: null,
-          deathPlace: null,
-          bio: null,
-          photoUrl: null,
-          visibility: 'PRIVATE',
-          linkedUserId: null,
-          linkedUser: null,
-          isRedacted: true,
-          father: redactSummary(m.father),
-          mother: redactSummary(m.mother),
-          spouse: redactSummary(m.spouse)
-        };
-      });
+        }),
+        currentUserId
+      );
 
       const parentMap = new Map<string, string[]>();
       members.forEach(m => {
@@ -224,19 +316,15 @@ export class MemberController {
       const {
         firstName,
         lastName,
-        maidenName,
         gender,
-        birthYear,
-        deathYear,
-        birthPlace,
-        deathPlace,
-        bio,
+        details,
         photoUrl,
         visibility,
         linkedUserId,
         fatherId,
         motherId,
-        spouseId
+        spouseId,
+        childrenIds
       } = req.body;
 
       if (!firstName || !lastName) {
@@ -247,20 +335,19 @@ export class MemberController {
         ? visibility
         : 'CONNECTIONS';
 
+      const origProfile = linkedUserId
+        ? await prisma.member.findFirst({ where: { ownerUserId: linkedUserId, linkedUserId } })
+        : null;
+
       const member = await prisma.member.create({
         data: {
           ownerUserId,
           linkedUserId: linkedUserId || null,
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          maidenName: maidenName ? maidenName.trim() : null,
-          gender: gender || 'other',
-          birthYear: birthYear ? parseInt(birthYear, 10) : null,
-          deathYear: deathYear ? parseInt(deathYear, 10) : null,
-          birthPlace: birthPlace ? birthPlace.trim() : null,
-          deathPlace: deathPlace ? deathPlace.trim() : null,
-          bio: bio || null,
-          photoUrl: photoUrl || null,
+          firstName: origProfile?.firstName || firstName.trim(),
+          lastName: origProfile?.lastName ?? lastName.trim(),
+          gender: origProfile?.gender || gender || 'other',
+          details: origProfile ? origProfile.details : details ? String(details).trim() : null,
+          photoUrl: origProfile ? origProfile.photoUrl : photoUrl || null,
           visibility: validVisibility,
           fatherId: fatherId || null,
           motherId: motherId || null,
@@ -280,6 +367,13 @@ export class MemberController {
         member.fatherId,
         member.motherId,
         member.spouseId
+      );
+
+      await MemberController.syncReciprocalLinks(
+        ownerUserId,
+        member,
+        null,
+        Array.isArray(childrenIds) ? childrenIds : undefined
       );
 
       MatchingService.scanAndMatchMember(member.id).catch(err => {
@@ -330,19 +424,15 @@ export class MemberController {
       const {
         firstName,
         lastName,
-        maidenName,
         gender,
-        birthYear,
-        deathYear,
-        birthPlace,
-        deathPlace,
-        bio,
+        details,
         photoUrl,
         visibility,
         linkedUserId,
         fatherId,
         motherId,
-        spouseId
+        spouseId,
+        childrenIds
       } = req.body;
 
       const validVisibility =
@@ -365,13 +455,8 @@ export class MemberController {
         data: {
           firstName: firstName ? firstName.trim() : existing.firstName,
           lastName: lastName ? lastName.trim() : existing.lastName,
-          maidenName: maidenName !== undefined ? maidenName : existing.maidenName,
           gender: gender !== undefined ? gender : existing.gender,
-          birthYear: birthYear !== undefined ? (birthYear ? parseInt(birthYear, 10) : null) : existing.birthYear,
-          deathYear: deathYear !== undefined ? (deathYear ? parseInt(deathYear, 10) : null) : existing.deathYear,
-          birthPlace: birthPlace !== undefined ? birthPlace : existing.birthPlace,
-          deathPlace: deathPlace !== undefined ? deathPlace : existing.deathPlace,
-          bio: bio !== undefined ? bio : existing.bio,
+          details: details !== undefined ? (details ? String(details).trim() : null) : existing.details,
           photoUrl: photoUrl !== undefined ? photoUrl : existing.photoUrl,
           visibility: validVisibility,
           linkedUserId: isOwner && linkedUserId !== undefined ? (linkedUserId || null) : existing.linkedUserId,
@@ -393,6 +478,13 @@ export class MemberController {
         updated.fatherId,
         updated.motherId,
         updated.spouseId
+      );
+
+      await MemberController.syncReciprocalLinks(
+        existing.ownerUserId,
+        updated,
+        existing.spouseId,
+        Array.isArray(childrenIds) ? childrenIds : undefined
       );
 
       MatchingService.scanAndMatchMember(updated.id).catch(err => {
@@ -433,9 +525,24 @@ export class MemberController {
         return res.status(404).json({ error: 'No application user found with that email or ID.' });
       }
 
+      const origProfile = await prisma.member.findFirst({
+        where: { ownerUserId: targetUser.id, linkedUserId: targetUser.id }
+      });
+
       const updated = await prisma.member.update({
         where: { id },
-        data: { linkedUserId: targetUser.id },
+        data: {
+          linkedUserId: targetUser.id,
+          ...(origProfile
+            ? {
+                firstName: origProfile.firstName,
+                lastName: origProfile.lastName,
+                gender: origProfile.gender,
+                details: origProfile.details,
+                photoUrl: origProfile.photoUrl
+              }
+            : {})
+        },
         include: {
           linkedUser: { select: { id: true, name: true, email: true } },
           father: { select: { id: true, firstName: true, lastName: true } },

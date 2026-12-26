@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.js';
 import { api } from '../services/api.js';
 import { Member, UserConnectionItem, RelationshipRequestItem } from '../types/index.js';
-import { Mail, MapPin, Edit2, Calendar, Users, Clock, Heart, Globe, Lock } from 'lucide-react';
+import { Mail, MapPin, Edit2, Calendar, Users, Clock, Globe, Lock } from 'lucide-react';
+import { RelationSelector } from './RelationSelector.js';
 
 interface ProfilePageProps {
   members: Member[];
@@ -27,19 +28,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [editing, setEditing] = useState(isOnboarding);
   const [firstName, setFirstName] = useState(selfMember?.firstName || fallbackParts[0] || '');
   const [lastName, setLastName] = useState(selfMember?.lastName ?? fallbackParts.slice(1).join(' '));
-  const [maidenName, setMaidenName] = useState(selfMember?.maidenName || '');
   const [gender, setGender] = useState(selfMember?.gender || 'male');
-  const [birthYear, setBirthYear] = useState(selfMember?.birthYear ? String(selfMember.birthYear) : '');
-  const [deathYear, setDeathYear] = useState(selfMember?.deathYear ? String(selfMember.deathYear) : '');
-  const [birthPlace, setBirthPlace] = useState(selfMember?.birthPlace || '');
-  const [deathPlace, setDeathPlace] = useState(selfMember?.deathPlace || '');
-  const [bio, setBio] = useState(selfMember?.bio || '');
+  const [details, setDetails] = useState(selfMember?.details || '');
   const [visibility, setVisibility] = useState<'PUBLIC' | 'CONNECTIONS' | 'PRIVATE'>(
     selfMember?.visibility || 'CONNECTIONS'
   );
   const [fatherId, setFatherId] = useState<string>(selfMember?.fatherId || '');
   const [motherId, setMotherId] = useState<string>(selfMember?.motherId || '');
   const [spouseId, setSpouseId] = useState<string>(selfMember?.spouseId || '');
+  const [childrenIds, setChildrenIds] = useState<string[]>(
+    selfMember
+      ? members.filter(x => x.fatherId === selfMember.id || x.motherId === selfMember.id).map(x => x.id)
+      : []
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -49,17 +50,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     const m = user?.member || members.find(x => x.linkedUserId === user?.id) || null;
     setFirstName(m?.firstName || parts[0] || '');
     setLastName(m?.lastName ?? parts.slice(1).join(' '));
-    setMaidenName(m?.maidenName || '');
     setGender(m?.gender || 'male');
-    setBirthYear(m?.birthYear ? String(m.birthYear) : '');
-    setDeathYear(m?.deathYear ? String(m.deathYear) : '');
-    setBirthPlace(m?.birthPlace || '');
-    setDeathPlace(m?.deathPlace || '');
-    setBio(m?.bio || '');
+    setDetails(m?.details || '');
     setVisibility(m?.visibility || 'CONNECTIONS');
     setFatherId(m?.fatherId || '');
     setMotherId(m?.motherId || '');
     setSpouseId(m?.spouseId || '');
+    setChildrenIds(
+      m ? members.filter(x => x.fatherId === m.id || x.motherId === m.id).map(x => x.id) : []
+    );
   };
 
   useEffect(() => {
@@ -73,13 +72,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     '?';
 
   const acceptedConnections = connections.filter(c => c.status === 'ACCEPTED');
-  const potentialFathers = members.filter(
-    a => (!selfMember || a.id !== selfMember.id) && (a.gender === 'male' || a.gender === 'other')
-  );
-  const potentialMothers = members.filter(
-    a => (!selfMember || a.id !== selfMember.id) && (a.gender === 'female' || a.gender === 'other')
-  );
-  const potentialSpouses = members.filter(a => !selfMember || a.id !== selfMember.id);
 
   const currentFather = members.find(a => a.id === selfMember?.fatherId);
   const currentMother = members.find(a => a.id === selfMember?.motherId);
@@ -120,17 +112,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       await updateProfile({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        maidenName: maidenName.trim() || null,
         gender,
-        birthYear: birthYear.trim() ? parseInt(birthYear.trim(), 10) : null,
-        deathYear: deathYear.trim() ? parseInt(deathYear.trim(), 10) : null,
-        birthPlace: birthPlace.trim() || null,
-        deathPlace: deathPlace.trim() || null,
-        bio: bio.trim() || null,
+        details: details.trim() || null,
         visibility,
         fatherId: nextFatherId,
         motherId: nextMotherId,
-        spouseId: nextSpouseId
+        spouseId: nextSpouseId,
+        childrenIds
       });
 
       await onDataUpdated();
@@ -202,50 +190,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
           {!editing ? (
             <div className="space-y-5">
-              {selfMember?.bio && (
-                <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">Biography</h3>
-                  <p className="text-sm text-gray-700 leading-relaxed">{selfMember.bio}</p>
-                </div>
-              )}
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="p-3 rounded-lg bg-gray-50 border border-gray-100">
                   <span className="text-gray-400 block mb-0.5">Gender</span>
                   <span className="font-semibold text-gray-800 capitalize">{selfMember?.gender || '—'}</span>
                 </div>
-                {selfMember?.maidenName && (
-                  <div className="p-3 rounded-lg bg-gray-50 border border-gray-100">
-                    <span className="text-gray-400 block mb-0.5">Maiden Name</span>
-                    <span className="font-semibold text-gray-800">{selfMember.maidenName}</span>
-                  </div>
-                )}
-                {(selfMember?.birthYear || selfMember?.deathYear) && (
-                  <div className="p-3 rounded-lg bg-gray-50 border border-gray-100 flex items-center space-x-2">
-                    <Calendar className="w-4 h-4 text-gray-400" />
+                {selfMember?.details && (
+                  <div className="p-3 rounded-lg bg-gray-50 border border-gray-100 sm:col-span-2 flex items-start space-x-2">
+                    <MapPin className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
                     <div>
-                      <span className="text-gray-400 block">Years</span>
-                      <span className="font-semibold text-gray-800">
-                        {selfMember.birthYear || '?'} – {selfMember.deathYear || 'Present'}
-                      </span>
-                    </div>
-                  </div>
-                )}
-                {selfMember?.birthPlace && (
-                  <div className="p-3 rounded-lg bg-gray-50 border border-gray-100 flex items-center space-x-2">
-                    <MapPin className="w-4 h-4 text-gray-400" />
-                    <div>
-                      <span className="text-gray-400 block">Birthplace</span>
-                      <span className="font-semibold text-gray-800">{selfMember.birthPlace}</span>
-                    </div>
-                  </div>
-                )}
-                {selfMember?.deathPlace && (
-                  <div className="p-3 rounded-lg bg-gray-50 border border-gray-100 flex items-center space-x-2">
-                    <MapPin className="w-4 h-4 text-gray-400" />
-                    <div>
-                      <span className="text-gray-400 block">Death Place</span>
-                      <span className="font-semibold text-gray-800">{selfMember.deathPlace}</span>
+                      <span className="text-gray-400 block mb-0.5">Details</span>
+                      <span className="font-semibold text-gray-800">{selfMember.details}</span>
                     </div>
                   </div>
                 )}
@@ -340,79 +295,30 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Gender *</label>
-                  <select
-                    value={gender}
-                    onChange={e => setGender(e.target.value)}
-                    className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Maiden Name (Optional)</label>
-                  <input
-                    type="text"
-                    value={maidenName}
-                    onChange={e => setMaidenName(e.target.value)}
-                    placeholder="Optional"
-                    className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">Gender *</label>
+                <select
+                  value={gender}
+                  onChange={e => setGender(e.target.value)}
+                  className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                  <option value="other">Other</option>
+                </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Birth Year</label>
-                  <input
-                    type="number"
-                    min="1000"
-                    max="2030"
-                    value={birthYear}
-                    onChange={e => setBirthYear(e.target.value)}
-                    placeholder="e.g. 1990"
-                    className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Death Year</label>
-                  <input
-                    type="number"
-                    min="1000"
-                    max="2030"
-                    value={deathYear}
-                    onChange={e => setDeathYear(e.target.value)}
-                    placeholder="Optional"
-                    className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Birthplace</label>
-                  <input
-                    type="text"
-                    value={birthPlace}
-                    onChange={e => setBirthPlace(e.target.value)}
-                    placeholder="e.g. Delhi, India"
-                    className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Death Place</label>
-                  <input
-                    type="text"
-                    value={deathPlace}
-                    onChange={e => setDeathPlace(e.target.value)}
-                    placeholder="Optional"
-                    className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  About
+                </label>
+                <textarea
+                  rows={2}
+                  value={details}
+                  onChange={e => setDetails(e.target.value)}
+                  placeholder="e.g. Born in 1990 in Delhi, India."
+                  className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
               </div>
 
               <div>
@@ -428,115 +334,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Biography / Life Story</label>
-                <textarea
-                  rows={3}
-                  value={bio}
-                  onChange={e => setBio(e.target.value)}
-                  placeholder="Tell your family a little about yourself..."
-                  className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
               {!isOnboarding && (
-                <div className="pt-2 border-t border-gray-100 space-y-3">
-                  <div className="flex items-center space-x-1.5">
-                    <Heart className="w-4 h-4 text-rose-500" />
-                    <label className="text-xs font-semibold text-gray-700">
-                      Link Your Parents &amp; Spouse
-                    </label>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs text-gray-500 mb-1">Father</label>
-                      <select
-                        value={fatherId}
-                        onChange={e => setFatherId(e.target.value)}
-                        className="w-full text-xs px-2.5 py-2 border border-gray-200 rounded-lg bg-white"
-                      >
-                        <option value="">None</option>
-                        {potentialFathers.length > 0 && (
-                          <optgroup label="In Your Family Tree">
-                            {potentialFathers.map(a => (
-                              <option key={a.id} value={a.id}>
-                                {a.firstName} {a.lastName}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                        {acceptedConnections.length > 0 && (
-                          <optgroup label="Connected Users (Sends Request)">
-                            {acceptedConnections.map(c => (
-                              <option key={`user:${c.otherUser.id}`} value={`user:${c.otherUser.id}`}>
-                                {c.otherUser.name}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs text-gray-500 mb-1">Mother</label>
-                      <select
-                        value={motherId}
-                        onChange={e => setMotherId(e.target.value)}
-                        className="w-full text-xs px-2.5 py-2 border border-gray-200 rounded-lg bg-white"
-                      >
-                        <option value="">None</option>
-                        {potentialMothers.length > 0 && (
-                          <optgroup label="In Your Family Tree">
-                            {potentialMothers.map(a => (
-                              <option key={a.id} value={a.id}>
-                                {a.firstName} {a.lastName}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                        {acceptedConnections.length > 0 && (
-                          <optgroup label="Connected Users (Sends Request)">
-                            {acceptedConnections.map(c => (
-                              <option key={`user:${c.otherUser.id}`} value={`user:${c.otherUser.id}`}>
-                                {c.otherUser.name}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs text-gray-500 mb-1">Spouse</label>
-                      <select
-                        value={spouseId}
-                        onChange={e => setSpouseId(e.target.value)}
-                        className="w-full text-xs px-2.5 py-2 border border-gray-200 rounded-lg bg-white"
-                      >
-                        <option value="">None</option>
-                        {potentialSpouses.length > 0 && (
-                          <optgroup label="In Your Family Tree">
-                            {potentialSpouses.map(a => (
-                              <option key={a.id} value={a.id}>
-                                {a.firstName} {a.lastName}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                        {acceptedConnections.length > 0 && (
-                          <optgroup label="Connected Users (Sends Request)">
-                            {acceptedConnections.map(c => (
-                              <option key={`user:${c.otherUser.id}`} value={`user:${c.otherUser.id}`}>
-                                {c.otherUser.name}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
-                    </div>
-                  </div>
-                </div>
+                <RelationSelector
+                  currentMemberId={selfMember?.id}
+                  members={members}
+                  connections={connections}
+                  value={{ fatherId, motherId, spouseId, childrenIds }}
+                  onChange={next => {
+                    setFatherId(next.fatherId);
+                    setMotherId(next.motherId);
+                    setSpouseId(next.spouseId);
+                    setChildrenIds(next.childrenIds);
+                  }}
+                />
               )}
 
               <div className="flex justify-end space-x-2 pt-2">

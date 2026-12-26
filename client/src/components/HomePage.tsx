@@ -16,7 +16,10 @@ import {
   Trash2,
   Globe,
   Lock,
-  Link2
+  Link2,
+  Info,
+  X,
+  Pencil
 } from 'lucide-react';
 import { PedigreeTree } from './PedigreeTree.js';
 
@@ -45,6 +48,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [linkingUser, setLinkingUser] = useState(false);
   const [linkEmail, setLinkEmail] = useState('');
   const [linkError, setLinkError] = useState('');
+  const [showAboutModal, setShowAboutModal] = useState(false);
 
   const [viewingConnection, setViewingConnection] = useState<{
     id: string;
@@ -67,6 +71,17 @@ export const HomePage: React.FC<HomePageProps> = ({
   const displayMember = selectedMember && memberMap.has(selectedMember.id)
     ? memberMap.get(selectedMember.id)!
     : selfMember || activeMembers[0] || null;
+
+  const canEditDisplayMember = Boolean(
+    displayMember &&
+      !displayMember.isRedacted &&
+      ((!isViewingOther && displayMember.ownerUserId === user?.id) ||
+        (isViewingOther && viewingConnection?.canEditTree && displayMember.visibility !== 'PRIVATE'))
+  );
+
+  useEffect(() => {
+    setShowAboutModal(false);
+  }, [displayMember?.id]);
 
   const acceptedConnections = connections.filter(c => c.status === 'ACCEPTED');
   const familyConnections = acceptedConnections.filter(c => c.connectionType !== 'FRIEND');
@@ -164,7 +179,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
             <div className="font-semibold text-gray-900 text-sm">{user?.name}</div>
             <div className="text-xs text-gray-500 truncate">{user?.email}</div>
-            {user?.member?.bio && <div className="text-xs text-gray-500 mt-1 line-clamp-2">{user.member.bio}</div>}
+            {user?.member?.details && <div className="text-xs text-gray-500 mt-1 line-clamp-2">{user.member.details}</div>}
             {isViewingOther && (
               <button
                 onClick={handleBackToMyTree}
@@ -338,8 +353,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           {m.firstName} {m.lastName}
                         </div>
                         <div className="text-[11px] text-gray-400 truncate">
-                          {m.birthYear ? m.birthYear : 'Year unknown'}
-                          {m.birthPlace ? ` · ${m.birthPlace.split(',')[0]}` : ''}
+                          {m.details || m.gender}
                         </div>
                       </div>
                       {displayMember?.id === m.id && (
@@ -381,12 +395,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                       isFemale(displayMember) ? 'bg-rose-500 text-white' :
                       'bg-green-700 text-white'
                     }`}>
-                      {displayMember.firstName[0]}{displayMember.lastName?.[0] || ''}
+                      {displayMember.isRedacted ? (
+                        <Lock className="w-5 h-5 md:w-7 md:h-7" />
+                      ) : (
+                        <>
+                          {displayMember.firstName[0]}{displayMember.lastName?.[0] || ''}
+                        </>
+                      )}
                     </div>
                     <div className="min-w-0 flex-1 md:pb-1">
                       <h2 className="text-base md:text-xl font-bold text-gray-900 truncate">
-                        {displayMember.isRedacted ? 'Private Member' : `${displayMember.firstName} ${displayMember.lastName}`}
-                        {!displayMember.isRedacted && displayMember.maidenName && <span className="text-xs md:text-sm font-normal text-gray-500 ml-1">(née {displayMember.maidenName})</span>}
+                        {displayMember.isRedacted ? 'Locked' : `${displayMember.firstName} ${displayMember.lastName}`}
                       </h2>
                       <div className="flex items-center space-x-2">
                         <p className="text-xs md:text-sm text-gray-500">
@@ -414,48 +433,41 @@ export const HomePage: React.FC<HomePageProps> = ({
                         )}
                       </div>
                     </div>
-                    {!displayMember.isRedacted &&
-                      ((!isViewingOther && displayMember.ownerUserId === user?.id) ||
-                        (isViewingOther && viewingConnection?.canEditTree && displayMember.visibility !== 'PRIVATE')) && (
+                    {!displayMember.isRedacted && (
                       <div className="ml-auto flex items-center space-x-3">
                         <button
-                          onClick={() => onEditMember(displayMember, activeMembers)}
-                          className="text-xs text-blue-600 hover:underline font-medium"
+                          type="button"
+                          onClick={() => setShowAboutModal(true)}
+                          className="inline-flex items-center space-x-1 text-xs text-slate-600 hover:text-blue-600 font-medium px-2 py-1 rounded-lg bg-gray-100 hover:bg-blue-50 transition"
                         >
-                          Edit
+                          <Info className="w-3.5 h-3.5" />
+                          <span>About</span>
                         </button>
-                        {!isViewingOther && displayMember.linkedUserId !== user?.id && (
+                        {canEditDisplayMember && (
                           <button
-                            onClick={async () => {
-                              await onDeleteMember(displayMember.id);
-                              if (selectedMember?.id === displayMember.id) {
-                                setSelectedMember(null);
-                              }
-                            }}
-                            className="inline-flex items-center space-x-1 text-xs text-red-600 hover:underline font-medium"
-                            title="Delete member"
+                            onClick={() => onEditMember(displayMember, activeMembers)}
+                            className="text-xs text-blue-600 hover:underline font-medium"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete</span>
+                            Edit
                           </button>
                         )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs md:text-sm">
-                    {(displayMember.birthYear || displayMember.deathYear) && (
-                      <div className="flex items-center space-x-2 text-gray-600">
-                        <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
-                        <span>
-                          {displayMember.birthYear || '?'} – {displayMember.deathYear || 'Present'}
-                        </span>
-                      </div>
-                    )}
-                    {displayMember.birthPlace && (
-                      <div className="flex items-center space-x-2 text-gray-600">
-                        <MapPin className="w-4 h-4 text-gray-400 shrink-0" />
-                        <span className="truncate">{displayMember.birthPlace}</span>
+                        {!isViewingOther &&
+                          displayMember.ownerUserId === user?.id &&
+                          displayMember.linkedUserId !== user?.id && (
+                            <button
+                              onClick={async () => {
+                                await onDeleteMember(displayMember.id);
+                                if (selectedMember?.id === displayMember.id) {
+                                  setSelectedMember(null);
+                                }
+                              }}
+                              className="inline-flex items-center space-x-1 text-xs text-red-600 hover:underline font-medium"
+                              title="Delete member"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          )}
                       </div>
                     )}
                   </div>
@@ -503,10 +515,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                       </button>
                       {linkError && <span className="text-xs text-red-600">{linkError}</span>}
                     </form>
-                  )}
-
-                  {displayMember.bio && (
-                    <p className="text-sm text-gray-600 mt-3 pt-3 border-t border-gray-100">{displayMember.bio}</p>
                   )}
 
                   {/* Immediate Parents / Spouse + Single Add Member Button */}
@@ -562,13 +570,16 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <TreePine className="w-4 h-4 text-green-600" />
                     <span>Family Tree</span>
                   </h3>
-                  <span className="text-xs text-gray-400">2 levels up & 2 levels down · Click any person</span>
+                  <span className="text-xs text-gray-400">
+                    {isViewingOther ? 'Full family tree · Click any person' : '2 levels up & 2 levels down · Click any person'}
+                  </span>
                 </div>
                 <PedigreeTree
                   members={activeMembers}
                   selectedNode={displayMember}
                   onSelect={setSelectedMember}
                   onEdit={!isViewingOther ? onEditMember : undefined}
+                  showFullTree={isViewingOther}
                 />
               </div>
             </>
@@ -598,6 +609,62 @@ export const HomePage: React.FC<HomePageProps> = ({
           )}
         </main>
       </div>
+
+      {showAboutModal && displayMember && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowAboutModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-gray-200 shadow-xl w-full max-w-md overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Info className="w-4 h-4 text-blue-600" />
+                <h3 className="text-sm font-bold text-gray-900">
+                  About {displayMember.firstName} {displayMember.lastName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAboutModal(false)}
+                className="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5">
+              <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-line">
+                {displayMember.details || 'No details provided yet.'}
+              </p>
+            </div>
+            <div className="px-5 py-3 bg-gray-50 border-t border-gray-100 flex items-center justify-end space-x-2">
+              {canEditDisplayMember && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAboutModal(false);
+                    onEditMember(displayMember, activeMembers);
+                  }}
+                  className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowAboutModal(false)}
+                className="px-3.5 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 text-gray-700 text-xs font-semibold transition"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -270,6 +270,10 @@ export class ConnectionController {
     linkedUserId: string | null,
     defaultGender = 'other'
   ) {
+    const origProfile = linkedUserId
+      ? await prisma.member.findFirst({ where: { ownerUserId: linkedUserId, linkedUserId } })
+      : null;
+
     if (linkedUserId) {
       const byLinked = await prisma.member.findFirst({
         where: { ownerUserId, linkedUserId }
@@ -285,15 +289,26 @@ export class ConnectionController {
       if (linkedUserId && !byName.linkedUserId) {
         return prisma.member.update({
           where: { id: byName.id },
-          data: { linkedUserId }
+          data: {
+            linkedUserId,
+            ...(origProfile
+              ? {
+                  firstName: origProfile.firstName,
+                  lastName: origProfile.lastName,
+                  gender: origProfile.gender,
+                  details: origProfile.details,
+                  photoUrl: origProfile.photoUrl
+                }
+              : {})
+          }
         });
       }
       return byName;
     }
 
     const parts = personName.trim().split(/\s+/);
-    const firstName = parts[0] || 'Member';
-    const lastName = parts.slice(1).join(' ') || '';
+    const firstName = origProfile?.firstName || parts[0] || 'Member';
+    const lastName = origProfile?.lastName ?? (parts.slice(1).join(' ') || '');
 
     return prisma.member.create({
       data: {
@@ -301,7 +316,9 @@ export class ConnectionController {
         linkedUserId,
         firstName,
         lastName,
-        gender: defaultGender
+        gender: origProfile?.gender || defaultGender,
+        details: origProfile?.details || null,
+        photoUrl: origProfile?.photoUrl || null
       }
     });
   }

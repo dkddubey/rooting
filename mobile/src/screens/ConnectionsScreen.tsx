@@ -19,9 +19,8 @@ interface DiscoverUser {
   id: string;
   name: string;
   email: string;
-  bio?: string;
   originPlaces?: string[];
-  birthPlace?: string | null;
+  details?: string | null;
   fatherName?: string | null;
   motherName?: string | null;
 }
@@ -67,7 +66,7 @@ export const ConnectionsScreen: React.FC<ConnectionsScreenProps> = ({
       const mf = motherFilter.trim().toLowerCase();
 
       const nameVal = `${u.name} ${u.email}`.toLowerCase();
-      const placeVal = `${u.birthPlace || ''} ${(u.originPlaces || []).join(' ')}`.toLowerCase();
+      const placeVal = `${u.details || ''} ${(u.originPlaces || []).join(' ')}`.toLowerCase();
       const fatherVal = (u.fatherName || '').toLowerCase();
       const motherVal = (u.motherName || '').toLowerCase();
 
@@ -479,8 +478,8 @@ export const ConnectionsScreen: React.FC<ConnectionsScreenProps> = ({
                     <View style={{ flex: 1 }}>
                       <Text style={styles.name}>{u.name}</Text>
                       <Text style={styles.meta}>{u.email}</Text>
-                      {u.birthPlace ? (
-                        <Text style={styles.subMeta} numberOfLines={1}>Birthplace: {u.birthPlace}</Text>
+                      {u.details ? (
+                        <Text style={styles.subMeta} numberOfLines={1}>{u.details}</Text>
                       ) : null}
                       {(u.fatherName || u.motherName) ? (
                         <Text style={styles.subMeta} numberOfLines={1}>

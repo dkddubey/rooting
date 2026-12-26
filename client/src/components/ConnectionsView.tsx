@@ -6,9 +6,8 @@ interface DiscoverUser {
   id: string;
   name: string;
   email: string;
-  bio: string;
   originPlaces?: string[];
-  birthPlace?: string | null;
+  details?: string | null;
   fatherName?: string | null;
   motherName?: string | null;
 }
@@ -73,7 +72,7 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
       const mf = motherFilter.trim().toLowerCase();
 
       const nameVal = `${u.name} ${u.email}`.toLowerCase();
-      const placeVal = `${u.birthPlace || ''} ${(u.originPlaces || []).join(' ')}`.toLowerCase();
+      const placeVal = `${u.details || ''} ${(u.originPlaces || []).join(' ')}`.toLowerCase();
       const fatherVal = (u.fatherName || '').toLowerCase();
       const motherVal = (u.motherName || '').toLowerCase();
 
@@ -185,9 +184,6 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                             {conn.kinshipTitle}
                           </div>
                         )}
-                        {conn.otherUser.bio && (
-                          <p className="text-xs text-slate-600 italic line-clamp-2">"{conn.otherUser.bio}"</p>
-                        )}
                         <div className="pt-2 border-t border-slate-100 space-y-2">
                           {conn.canEditOther && (
                             <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
@@ -256,9 +252,6 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                             Friend
                           </span>
                         </div>
-                        {conn.otherUser.bio && (
-                          <p className="text-xs text-slate-600 italic line-clamp-2">"{conn.otherUser.bio}"</p>
-                        )}
                         <div className="pt-2 border-t border-slate-100 space-y-2">
                           {conn.canEditOther && (
                             <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
@@ -506,9 +499,9 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                       <div className="min-w-0">
                         <h4 className="font-bold text-slate-900 text-sm truncate">{u.name}</h4>
                         <p className="text-xs text-slate-500 truncate">{u.email}</p>
-                        {u.birthPlace && (
+                        {u.details && (
                           <p className="text-[11px] text-slate-600 mt-1 truncate">
-                            Birthplace: {u.birthPlace}
+                            {u.details}
                           </p>
                         )}
                         {(u.fatherName || u.motherName) && (

@@ -20,12 +20,6 @@ export const MemberNodeCard: React.FC<MemberNodeCardProps> = ({
   const isMale = member.gender === 'male';
   const isFemale = member.gender === 'female';
 
-  const lifespan = member.birthYear
-    ? `${member.birthYear} – ${member.deathYear || 'Living'}`
-    : member.deathYear
-    ? `Died ${member.deathYear}`
-    : 'Date Unknown';
-
   return (
     <div
       className={`relative w-64 bg-white rounded-xl border transition-all duration-200 shadow-sm hover:shadow-md ${
@@ -56,11 +50,6 @@ export const MemberNodeCard: React.FC<MemberNodeCardProps> = ({
             <h4 className="font-semibold text-slate-900 text-sm leading-snug">
               {member.firstName} {member.lastName}
             </h4>
-            {member.maidenName && (
-              <p className="text-[11px] text-slate-500 italic">
-                (née {member.maidenName})
-              </p>
-            )}
           </div>
 
           <span
@@ -76,16 +65,11 @@ export const MemberNodeCard: React.FC<MemberNodeCardProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center text-xs text-slate-600 space-x-1.5">
-          <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span>{lifespan}</span>
-        </div>
-
-        {member.birthPlace && (
-          <div className="flex items-center text-xs text-slate-600 space-x-1.5 truncate">
-            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="truncate" title={member.birthPlace}>
-              {member.birthPlace}
+        {member.details && (
+          <div className="flex items-start text-xs text-slate-600 space-x-1.5">
+            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+            <span className="line-clamp-2" title={member.details}>
+              {member.details}
             </span>
           </div>
         )}
@@ -95,12 +79,6 @@ export const MemberNodeCard: React.FC<MemberNodeCardProps> = ({
             <Link2 className="w-3 h-3 shrink-0" />
             <span className="truncate">Linked: {member.linkedUser.email}</span>
           </div>
-        )}
-
-        {member.bio && (
-          <p className="text-[11px] text-slate-500 line-clamp-2 pt-1 border-t border-slate-100">
-            {member.bio}
-          </p>
         )}
 
         {(member.father || member.mother) && (

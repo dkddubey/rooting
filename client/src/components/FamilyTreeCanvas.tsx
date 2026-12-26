@@ -35,9 +35,9 @@ export const FamilyTreeCanvas: React.FC<FamilyTreeCanvasProps> = ({
     const q = searchQuery.toLowerCase().trim();
     if (!q) return members;
     return members.filter(a => {
-      const fullName = `${a.firstName} ${a.lastName} ${a.maidenName || ''}`.toLowerCase();
-      const place = `${a.birthPlace || ''} ${a.deathPlace || ''}`.toLowerCase();
-      return fullName.includes(q) || place.includes(q);
+      const fullName = `${a.firstName} ${a.lastName}`.toLowerCase();
+      const detailsText = (a.details || '').toLowerCase();
+      return fullName.includes(q) || detailsText.includes(q);
     });
   }, [members, searchQuery]);
 
@@ -144,8 +144,8 @@ export const FamilyTreeCanvas: React.FC<FamilyTreeCanvasProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="text-xs truncate">{a.firstName} {a.lastName}</div>
-                      <div className="text-[11px] text-gray-400">
-                        {a.birthYear || 'Year unknown'}
+                      <div className="text-[11px] text-gray-400 truncate">
+                        {a.details || 'No details'}
                       </div>
                     </div>
                   </button>

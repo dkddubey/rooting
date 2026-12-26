@@ -35,8 +35,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     if (initialMode === 'profile' && user) {
       setName(user.name || '');
-      setBio(user.member?.bio || '');
-      setOriginPlaces(user.member?.birthPlace ? [user.member.birthPlace] : []);
+      setBio(user.member?.details || '');
+      setOriginPlaces([]);
     } else {
       setEmail('');
       setPassword('');
@@ -76,7 +76,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           name: name.trim(),
           email: email.trim(),
           password,
-          bio: bio.trim(),
+          details: [bio.trim(), originPlaces.join(', ')].filter(Boolean).join(' · ') || undefined,
           originPlaces
         });
         onClose();
@@ -86,8 +86,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       } else if (mode === 'profile') {
         await updateProfile({
           name: name.trim(),
-          bio: bio.trim() || null,
-          birthPlace: originPlaces.join(', ') || null
+          details: [bio.trim(), originPlaces.join(', ')].filter(Boolean).join(' · ') || null
         });
         setSuccessMessage('Profile and ancestral origins updated successfully!');
         setTimeout(() => onClose(), 1000);
@@ -205,8 +204,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setMode('profile');
                 setError('');
                 setName(user.name);
-                setBio(user.member?.bio || '');
-                setOriginPlaces(user.member?.birthPlace ? [user.member.birthPlace] : []);
+                setBio(user.member?.details || '');
+                setOriginPlaces([]);
               }}
               className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition ${
                 mode === 'profile'

@@ -35,13 +35,8 @@ model Member {
 
   firstName    String
   lastName     String
-  maidenName   String?
   gender       String   @default("other") // male, female, other
-  birthYear    Int?
-  deathYear    Int?
-  birthPlace   String?
-  deathPlace   String?
-  bio          String?
+  details      String?  // Descriptive life details (birth, death, maiden name, bio/notes)
   photoUrl     String?
   visibility   String   @default("CONNECTIONS") // PUBLIC, CONNECTIONS, PRIVATE
 
@@ -69,7 +64,6 @@ model Member {
   @@index([ownerUserId])
   @@index([linkedUserId])
   @@index([lastName, firstName])
-  @@index([birthYear])
 }
 
 model MemberRelationship {

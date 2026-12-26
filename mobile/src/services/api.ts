@@ -21,7 +21,13 @@ function resolveDefaultApiBase(): string {
       : sourceCode?.scriptURL;
 
   const host = extractHost(hostUri) || extractHost(scriptURL);
-  if (host && host !== 'localhost' && host !== '127.0.0.1') {
+  if (
+    host &&
+    host !== 'localhost' &&
+    host !== '127.0.0.1' &&
+    !host.endsWith('.exp.direct') &&
+    !host.endsWith('.expo.dev')
+  ) {
     return `http://${host}:4000/api`;
   }
 
@@ -78,7 +84,7 @@ export const mobileApi = {
     return parseResponse<{ token: string; user: User }>(res, 'Login failed');
   },
 
-  async register(data: { email: string; password: string; name: string; bio?: string; gender?: string; birthYear?: number }) {
+  async register(data: { email: string; password: string; name: string; gender?: string; details?: string }) {
     const res = await fetch(`${API_BASE}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -157,9 +163,8 @@ export const mobileApi = {
       id: string;
       name: string;
       email: string;
-      bio?: string;
       originPlaces?: string[];
-      birthPlace?: string | null;
+      details?: string | null;
       fatherName?: string | null;
       motherName?: string | null;
     }>
